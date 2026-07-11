@@ -1,14 +1,14 @@
-import { useState, useCallback, useEffect, MouseEvent } from "react";
-import { useTheme } from "@mui/material/styles";
+import { MouseEvent, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { ReactFlow, MiniMap, Controls, Background } from "@xyflow/react";
+import { ReactFlow, Controls, Background } from "@xyflow/react";
 import {
   onNodesChange,
   onEdgesChange,
   onConnect,
   selectNodes,
   selectEdges,
-  handleNodesChange,
+  beginNodeGesture,
+  commitNodeGesture,
 } from "@/state/Chart/chartSlice";
 
 import "@xyflow/react/dist/style.css";
@@ -29,6 +29,7 @@ function Chart() {
   const dispatch = useDispatch();
   const nodes = useSelector(selectNodes);
   const edges = useSelector(selectEdges);
+  const nodeGestureStartNodesRef = useRef<typeof nodes | null>(null);
 
   // For light / dark mode
   const mode = useSelector(selectProject).mode;
@@ -41,7 +42,12 @@ function Chart() {
     handleContextMenuClose,
     contextMenuPosition,
     contextMenuPayload,
-  ] = useContextMenu();
+  ] = useContextMenu() as [
+    (evt: MouseEvent<HTMLElement>) => void,
+    () => void,
+    any,
+    any
+  ];
 
   const clearActiveEditorScope = () => {
     dispatch(setActiveKeyboardScope(null));
@@ -51,8 +57,13 @@ function Chart() {
     }
   };
 
-  const onNodeDragStart = (event) => {
+  const onNodeDragStart = (event: any) => {
     clearActiveEditorScope();
+    nodeGestureStartNodesRef.current = nodes.map((node) => ({
+      ...node,
+      position: { ...node.position },
+    }));
+    dispatch(beginNodeGesture());
 
     if (event.shiftKey) {
       // Lock axis based on initial drag movement
@@ -60,7 +71,7 @@ function Chart() {
     }
   };
 
-  const onNodeDrag = (evt, node) => {
+  const onNodeDrag = (evt: any, node: any) => {
     if (!evt.shiftKey) {
       dispatch(setDragLockAxis(null));
       return;
@@ -84,6 +95,11 @@ function Chart() {
 
   const onNodeDragStop = () => {
     dispatch(setDragLockAxis(null));
+
+    if (nodeGestureStartNodesRef.current) {
+      dispatch(commitNodeGesture(nodeGestureStartNodesRef.current));
+      nodeGestureStartNodesRef.current = null;
+    }
   };
 
   return (

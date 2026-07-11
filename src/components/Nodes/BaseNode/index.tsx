@@ -10,13 +10,13 @@ import NodeHeader from "./NodeHeader";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.styles";
 import classes from "./index.module.css";
-import useContextMenu from "@/hooks/useContextMenu";
-import ContextMenu from "@/components/Controls/ContextMenu";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  onNodesChange,
+  beginNodeGesture,
+  commitNodeGesture,
   onSelectNode,
   selectNodeById,
+  selectNodes,
   updateNodeData,
 } from "@/state/Chart/chartSlice";
 import {
@@ -66,9 +66,11 @@ const BaseNode = ({
   const styles = Styles(theme);
   const [hovered, setHovered] = useState(false);
   const node = useSelector((state: RootState) => selectNodeById(state, id));
+  const nodes = useSelector(selectNodes);
   const dragLockAxis = useSelector(selectDragLockAxis);
 
   const rotateControlRef = useRef(null);
+  const nodeGestureStartNodesRef = useRef<typeof nodes | null>(null);
   const updateNodeInternals = useUpdateNodeInternals();
 
   const [rotation, setRotation] = useState(data.rotation || 0);
@@ -85,7 +87,13 @@ const BaseNode = ({
     }
   };
 
-  const onResizeStart = (evt) => {
+  const onResizeStart = (evt: any) => {
+    nodeGestureStartNodesRef.current = nodes.map((node) => ({
+      ...node,
+      position: { ...node.position },
+    }));
+    dispatch(beginNodeGesture());
+
     if (evt.sourceEvent.shiftKey) {
       // Lock axis based on initial drag movement
       dispatch(setDragLockAxis(null)); // Reset previous lock
@@ -93,7 +101,7 @@ const BaseNode = ({
     setStartingResizeMousePos({ x: evt.x, y: evt.y });
   };
 
-  const onResize = (evt, node) => {
+  const onResize = (evt: any, _node: any) => {
     if (!evt.sourceEvent.shiftKey) {
       dispatch(setDragLockAxis(null));
       return;
@@ -112,9 +120,17 @@ const BaseNode = ({
     }
   };
 
-  const onResizeEnd = (evt) => {
+  const onResizeEnd = (evt: any) => {
     setStartingResizeMousePos({ x: evt.x, y: evt.y });
     dispatch(setDragLockAxis(null));
+
+    if (nodeGestureStartNodesRef.current) {
+      const startNodes = nodeGestureStartNodesRef.current;
+      window.setTimeout(() => {
+        dispatch(commitNodeGesture(startNodes));
+      }, 0);
+      nodeGestureStartNodesRef.current = null;
+    }
   };
 
   useEffect(() => {

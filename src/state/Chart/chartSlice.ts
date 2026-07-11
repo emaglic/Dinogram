@@ -61,6 +61,7 @@ interface ChartHistoryState {
   undoLimit: number;
   historyLockUntil: number | null;
   historyCooldownMs: number;
+  activeNodeGesture: boolean;
 }
 
 const initialState: ChartHistoryState = {
@@ -70,6 +71,7 @@ const initialState: ChartHistoryState = {
   undoLimit: 100,
   historyLockUntil: null,
   historyCooldownMs: 500,
+  activeNodeGesture: false,
 };
 
 const pushToHistory = (
@@ -202,6 +204,98 @@ const preserveEditorDataInHistoryEntry = (
 
 const isSelectionOnlyChange = (change: { type?: string }) =>
   change.type === "select";
+
+const isPositionChange = (change: { type?: string }) =>
+  change.type === "position";
+
+const isDimensionChange = (change: { type?: string }) =>
+  change.type === "dimensions";
+
+const isGeometryChange = (change: { type?: string }) =>
+  isPositionChange(change) || isDimensionChange(change);
+
+const isLiveOnlyNodeChange = (change: { type?: string }) =>
+  isSelectionOnlyChange(change) || isGeometryChange(change);
+
+const isLiveOnlyGeometryPayload = (changes: { type?: string }[]) =>
+  changes.some(isGeometryChange) && changes.every(isLiveOnlyNodeChange);
+
+const hasNodeGeometryChanged = (before: ChartNode, after: ChartNode) =>
+  before.position.x !== after.position.x ||
+  before.position.y !== after.position.y ||
+  before.width !== after.width ||
+  before.height !== after.height ||
+  (before as any).data?.rotation !== (after as any).data?.rotation;
+
+const stripNodeLiveOnlyFields = (node: ChartNode) => {
+  const strippedNode = { ...(node as any) };
+  const data = { ...strippedNode.data };
+
+  delete strippedNode.position;
+  delete strippedNode.width;
+  delete strippedNode.height;
+  delete strippedNode.selected;
+  delete strippedNode.dragging;
+  delete strippedNode.resizing;
+  delete strippedNode.measured;
+  delete strippedNode.positionAbsolute;
+  delete data.rotation;
+
+  return {
+    ...strippedNode,
+    data,
+  };
+};
+
+const isGeometryOnlySnapshotEntry = (entry: ChartHistoryEntry) => {
+  if (entry.type !== "snapshot") {
+    return false;
+  }
+
+  if (!isEqual(entry.before.edges, entry.after.edges)) {
+    return false;
+  }
+
+  if (entry.before.nodes.length !== entry.after.nodes.length) {
+    return false;
+  }
+
+  let hasLiveOnlyChange = false;
+
+  const onlyLiveFieldsChanged = entry.before.nodes.every((beforeNode) => {
+    const afterNode = entry.after.nodes.find((node) => node.id === beforeNode.id);
+
+    if (!afterNode) {
+      return false;
+    }
+
+    if (
+      !isEqual(
+        stripNodeLiveOnlyFields(beforeNode),
+        stripNodeLiveOnlyFields(afterNode)
+      )
+    ) {
+      return false;
+    }
+
+    if (!isEqual(beforeNode, afterNode)) {
+      hasLiveOnlyChange = true;
+    }
+
+    return true;
+  });
+
+  return onlyLiveFieldsChanged && hasLiveOnlyChange;
+};
+
+const pruneTrailingGeometrySnapshots = (state: ChartHistoryState) => {
+  while (
+    state.history.length > 0 &&
+    isGeometryOnlySnapshotEntry(state.history[state.history.length - 1])
+  ) {
+    state.history.pop();
+  }
+};
 
 const insertNodesAtIndexes = (
   nodes: ChartNode[],
@@ -383,7 +477,23 @@ const chartSlice = createSlice({
 
       const updatedNodes = applyNodeChanges(updatedPayload, currentNodes);
 
+      if (state.activeNodeGesture) {
+        state.present.nodes = updatedNodes;
+        state.present.timestamp = Date.now();
+        return;
+      }
+
       if (payload.every(isSelectionOnlyChange)) {
+        state.present.nodes = updatedNodes;
+        state.present.timestamp = Date.now();
+        return;
+      }
+
+      if (isLiveOnlyGeometryPayload(payload)) {
+        if (state.historyLockUntil && Date.now() < state.historyLockUntil) {
+          return;
+        }
+
         state.present.nodes = updatedNodes;
         state.present.timestamp = Date.now();
         return;
@@ -419,6 +529,45 @@ const chartSlice = createSlice({
       state.present.nodes = updatedNodes;
       state.present.edges = updatedEdges;
       state.present.timestamp = Date.now();
+    },
+    beginNodeGesture: (state) => {
+      state.activeNodeGesture = true;
+    },
+    commitNodeGesture: (state, action: PayloadAction<ChartNode[]>) => {
+      const beforeById = new Map(action.payload.map((node) => [node.id, node]));
+      const updates = state.present.nodes
+        .map((after) => {
+          const before = beforeById.get(after.id);
+          return before && hasNodeGeometryChanged(before, after)
+            ? { before, after }
+            : null;
+        })
+        .filter(
+          (update): update is { before: ChartNode; after: ChartNode } =>
+            update !== null
+        );
+
+      if (updates.length === 0) {
+        state.activeNodeGesture = false;
+        return;
+      }
+
+      const timestamp = Date.now();
+      pruneTrailingGeometrySnapshots(state);
+      state.future = [];
+      state.history.push({
+        type: "nodes-updated",
+        updates,
+        timestamp,
+      });
+
+      if (state.history.length > state.undoLimit) {
+        state.history.shift();
+      }
+
+      state.present.timestamp = timestamp;
+      state.historyLockUntil = null;
+      state.activeNodeGesture = false;
     },
     updateNodeOrder: (state, action) => {
       pushToHistory(state, {
@@ -910,6 +1059,8 @@ const chartSlice = createSlice({
 export const {
   onNodesChange,
   onSelectNode,
+  beginNodeGesture,
+  commitNodeGesture,
   updateNodeOrder,
   createNode,
   updateNode,
