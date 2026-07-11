@@ -1,67 +1,59 @@
-import { setKeyboardKeys } from "@/state/Settings/settingsSlice";
+import {
+  KeyboardKeyValue,
+  KeyboardKeysType,
+  setKeyboardKeys,
+} from "@/state/Settings/settingsSlice";
 import { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
-
-interface KeyboardState {
-  alt: number;
-  ctrl: number;
-  shift: number;
-  z: number;
-  c: number;
-  v: number;
-}
 
 // Handles keyboard events and updates the Redux store with the current state of modifier keys.
 // 0 = key not pressed, 1 = key pressed, 2 = key held down.
 const useKeyboard = () => {
   const dispatch = useDispatch();
-  const [keys, setKeys] = useState<KeyboardState>({
+  const [keys, setKeys] = useState<KeyboardKeysType>({
     alt: 0,
     ctrl: 0,
     shift: 0,
+    delete: 0,
     z: 0,
     c: 0,
     v: 0,
   });
 
-  // Helper function to update state for a specific key based on its code.
-  const getUpdatedKeyState = (code: string, value: number) => {
+  const getKeyboardKey = (code: string): keyof KeyboardKeysType | null => {
     switch (code) {
       case "AltLeft":
       case "AltRight":
-        return { alt: value };
+        return "alt";
       case "ControlLeft":
       case "ControlRight":
-        return { ctrl: value };
+        return "ctrl";
       case "ShiftLeft":
       case "ShiftRight":
-        return { shift: value };
+        return "shift";
       case "Delete":
-        return { delete: value };
+        return "delete";
       case "KeyZ":
-        return { z: value };
+        return "z";
       case "KeyC":
-        return { c: value };
+        return "c";
       case "KeyV":
-        return { v: value };
+        return "v";
       default:
-        return {};
+        return null;
     }
   };
 
-  const updateKeyState = (code: string, value: number) => {
-    const keyUpdate = getUpdatedKeyState(code, value);
-    if (Object.keys(keyUpdate).length === 0) return;
-
-    // Get the key being updated (e.g. 'alt', 'ctrl', etc.)
-    const key = Object.keys(keyUpdate)[0] as keyof KeyboardState;
+  const updateKeyState = (code: string, value: KeyboardKeyValue) => {
+    const key = getKeyboardKey(code);
+    if (!key) return;
 
     setKeys((prev) => {
       // Only update if the value actually changes
-      if (prev[key] === keyUpdate[key]) {
+      if (prev[key] === value) {
         return prev;
       }
-      return { ...prev, ...keyUpdate };
+      return { ...prev, [key]: value };
     });
   };
 
@@ -72,8 +64,7 @@ const useKeyboard = () => {
 
   useEffect(() => {
     const handleKeyDown = (evt: KeyboardEvent) => {
-      // Use evt.repeat to set the correct value (1 for initial press, Date.now() for held)
-      const value = evt.repeat ? Date.now() : 1;
+      const value = evt.repeat ? 2 : 1;
       updateKeyState(evt.code, value);
     };
 

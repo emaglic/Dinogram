@@ -1,41 +1,77 @@
-import React, { useState, useRef, useEffect } from "react";
-import { useTheme } from "@mui/material/styles";
+import { useState, useRef, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Box } from "@mui/material";
-import { Handle, Position, NodeResizer } from "@xyflow/react";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 import "./dark-mode.css";
 import BaseNode from "../BaseNode";
+import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
 import useDebounce from "@/hooks/useDebounce";
-import { updateNodeData } from "@/state/Chart/chartSlice";
-import { selectIsDragging } from "@/state/Settings/settingsSlice";
+import { updateNodeDataWithoutHistory } from "@/state/Chart/chartSlice";
+import {
+  selectIsDragging,
+  setActiveKeyboardScope,
+} from "@/state/Settings/settingsSlice";
 
-const RichTextNode = ({ selected, type, data, id }) => {
-  const theme = useTheme();
+interface RichTextNodeProps {
+  id: string;
+  selected: boolean;
+  type: string;
+  data: {
+    label: string;
+    content: string;
+    rotation: number;
+    visible: boolean;
+    id: string;
+    locked: boolean;
+    baseNodeComponent?: {
+      showHeader?: boolean;
+      autoSize?: boolean;
+    };
+    [key: string]: any;
+  };
+}
+
+const RichTextNode = ({ selected, type, data, id }: RichTextNodeProps) => {
   const dispatch = useDispatch();
 
   const isDragging = useSelector(selectIsDragging);
   const ref = useRef<ReactQuill | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
   const [value, setValue] = useState(data?.content || "");
   const debouncedValue = useDebounce(value);
 
-  const handleFocus = () => {
-    if (ref.current) {
-      ref.current.focus();
-    }
-  };
-
   useEffect(() => {
-    if (!isFocused) {
+    if (!isEditing) {
       setValue(data.content);
     }
   }, [data.content]);
 
   useEffect(() => {
-    dispatch(updateNodeData({ id, data: { content: debouncedValue } }));
+    dispatch(
+      updateNodeDataWithoutHistory({ id, data: { content: debouncedValue } })
+    );
   }, [debouncedValue]);
+
+  useEffect(() => {
+    if (!selected && isEditing) {
+      setIsEditing(false);
+      dispatch(setActiveKeyboardScope(null));
+    }
+  }, [selected, isEditing, dispatch]);
+
+  const startEditing = () => {
+    setIsEditing(true);
+    dispatch(setActiveKeyboardScope("richText"));
+
+    window.setTimeout(() => {
+      ref.current?.focus();
+    }, 0);
+  };
+
+  const stopEditing = () => {
+    setIsEditing(false);
+    dispatch(setActiveKeyboardScope(null));
+  };
 
   return (
     <>
@@ -48,8 +84,13 @@ const RichTextNode = ({ selected, type, data, id }) => {
         minWidth={200}
         minHeight={200}
       >
-        <Box
-          className={isDragging ? undefined : "nodrag"}
+        <EmbeddedEditorFrame
+          editTooltip="Edit text"
+          isDragging={isDragging}
+          isEditing={isEditing}
+          keyboardScope="richText"
+          selected={selected}
+          onStartEditing={startEditing}
           sx={{
             //margin: "1rem",
             backgroundColor: "#fff",
@@ -57,29 +98,42 @@ const RichTextNode = ({ selected, type, data, id }) => {
             width: "100%",
             height: "100%",
             overflowY: "auto",
+            position: "relative",
+            "& .ql-toolbar": {
+              display: isEditing ? "block" : "none",
+            },
+            "& .ql-container": {
+              borderTop: isEditing ? undefined : "1px solid #ccc",
+              height: isEditing ? "auto" : "100%",
+              pointerEvents: isEditing ? "auto" : "none",
+            },
+            "& .ql-editor": {
+              cursor: isEditing ? "text" : "move",
+            },
           }}
-          onClick={handleFocus}
         >
           <ReactQuill
             // className={theme.palette.mode === "dark" ? "dark-mode" : ""}
             style={{
               display: "grid",
-              gridTemplateRows: "auto 1fr",
+              gridTemplateRows: isEditing ? "auto 1fr" : "1fr",
               height: "100%",
               color: "#000",
             }}
             onFocus={() => {
-              setIsFocused(true);
+              setIsEditing(true);
+              dispatch(setActiveKeyboardScope("richText"));
             }}
             onBlur={() => {
-              setIsFocused(false);
+              stopEditing();
             }}
             ref={ref}
+            readOnly={!isEditing}
             theme="snow"
             value={value}
             onChange={setValue}
           />
-        </Box>
+        </EmbeddedEditorFrame>
       </BaseNode>
     </>
   );

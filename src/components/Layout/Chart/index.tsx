@@ -16,6 +16,7 @@ import { nodeTypes } from "@/components/Nodes";
 import { edgeTypes } from "@/components/Edges";
 import {
   selectDragLockAxis,
+  setActiveKeyboardScope,
   setDragging,
   setDragLockAxis,
 } from "@/state/Settings/settingsSlice";
@@ -42,7 +43,17 @@ function Chart() {
     contextMenuPayload,
   ] = useContextMenu();
 
+  const clearActiveEditorScope = () => {
+    dispatch(setActiveKeyboardScope(null));
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  };
+
   const onNodeDragStart = (event) => {
+    clearActiveEditorScope();
+
     if (event.shiftKey) {
       // Lock axis based on initial drag movement
       dispatch(setDragLockAxis(null)); // Reset previous lock
@@ -90,6 +101,7 @@ function Chart() {
           colorMode={colorMode}
           selectionOnDrag={true}
           selectionMode="partial"
+          onPaneClick={clearActiveEditorScope}
           onNodesChange={(evt) => dispatch(onNodesChange([evt, dragLockAxis]))}
           onEdgesChange={(evt) => dispatch(onEdgesChange(evt))}
           onNodeDragStart={(evt) => {

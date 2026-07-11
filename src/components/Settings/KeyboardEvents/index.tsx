@@ -1,19 +1,46 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { deleteEdges, deleteNodes, redo, undo } from "@/state/Chart/chartSlice";
 import useKeyboard from "@/hooks/useKeyboard";
-import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
+import { selectActiveKeyboardScope } from "@/state/Settings/settingsSlice";
 import keyboardPatterns, { PatternLabel } from "./keyboardPatterns";
+
+const editableElementSelector = [
+  "input",
+  "textarea",
+  "select",
+  '[contenteditable="true"]',
+  ".ql-container",
+  ".ql-editor",
+  ".ql-toolbar",
+  ".monaco-editor",
+  "[data-dinogram-keyboard-scope]",
+].join(",");
+
+const isEditableElementActive = () => {
+  const activeElement = document.activeElement;
+
+  if (!activeElement || activeElement === document.body) {
+    return false;
+  }
+
+  return activeElement.closest(editableElementSelector) !== null;
+};
 
 const KeyboardEvents = () => {
   const keys = useKeyboard();
   const dispatch = useDispatch();
+  const activeKeyboardScope = useSelector(selectActiveKeyboardScope);
 
   const hasPattern = (pattern: PatternLabel) => {
     return keyboardPatterns(pattern, keys);
   };
 
   useEffect(() => {
+    if (activeKeyboardScope || isEditableElementActive()) {
+      return;
+    }
+
     if (hasPattern("copy")) {
       console.log("copy");
       return;
@@ -38,7 +65,7 @@ const KeyboardEvents = () => {
       dispatch(deleteEdges());
       return;
     }
-  }, [keys]); // Re-run effect when keys change
+  }, [activeKeyboardScope, keys]); // Re-run effect when keys change
 
   return null;
 };

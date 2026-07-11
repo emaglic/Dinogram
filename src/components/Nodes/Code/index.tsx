@@ -1,20 +1,50 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BaseNode from "@/components/Nodes/BaseNode";
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import hexToRgba from "@/utils/hexToRgba";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
-import shapeMap from "@/map/shape-map";
 import Editor from "@monaco-editor/react";
 import { useDispatch, useSelector } from "react-redux";
 import useDebounce from "@/hooks/useDebounce";
-import { updateNodeData } from "@/state/Chart/chartSlice";
-import { selectIsDragging } from "@/state/Settings/settingsSlice";
+import { updateNodeDataWithoutHistory } from "@/state/Chart/chartSlice";
+import {
+  selectIsDragging,
+  setActiveKeyboardScope,
+} from "@/state/Settings/settingsSlice";
+import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
 
 const minWidth = 10;
 const minHeight = 10;
 
-const CodeNode = ({ id, selected, type, data }) => {
+interface CodeNodeProps {
+  id: string;
+  selected: boolean;
+  type: string;
+  data: {
+    label: string;
+    rotation: number;
+    visible: boolean;
+    id: string;
+    locked: boolean;
+    baseNodeComponent?: {
+      showHeader?: boolean;
+      autoSize?: boolean;
+    };
+    code: {
+      value: string;
+      language?: string;
+    };
+    stroke: {
+      width: number;
+      color: string;
+      opacity: number;
+    };
+    [key: string]: any;
+  };
+}
+
+const CodeNode = ({ id, selected, type, data }: CodeNodeProps) => {
   const theme = useTheme();
   const styles = Styles(theme);
 
@@ -22,34 +52,58 @@ const CodeNode = ({ id, selected, type, data }) => {
 
   const isDragging = useSelector(selectIsDragging);
 
-  const ref = useRef<Editor | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
+  const ref = useRef<any>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [value, setValue] = useState(data?.code.value || "");
   const debouncedValue = useDebounce(value);
 
-  const handleFocus = () => {
-    if (ref.current) {
-      ref.current.focus();
-    }
-  };
-
   useEffect(() => {
-    if (!isFocused) {
+    if (!isEditing) {
       setValue(data.code.value);
     }
   }, [data.code.value]);
 
   useEffect(() => {
     const newData = { ...data, code: { ...data.code, value: debouncedValue } };
-    dispatch(updateNodeData({ id, data: newData }));
+    dispatch(updateNodeDataWithoutHistory({ id, data: newData }));
   }, [debouncedValue]);
 
-  const handleEditorDidMount = (editor: any, monaco: any) => {
-    ref.current = editor;
+  useEffect(() => {
+    if (!selected && isEditing) {
+      setIsEditing(false);
+      dispatch(setActiveKeyboardScope(null));
+    }
+  }, [selected, isEditing, dispatch]);
+
+  const startEditing = () => {
+    setIsEditing(true);
+    dispatch(setActiveKeyboardScope("code"));
+
+    window.setTimeout(() => {
+      ref.current?.focus();
+    }, 0);
   };
 
-  const handleEditorChange = (newValue: string) => {
-    setValue(newValue);
+  const stopEditing = () => {
+    setIsEditing(false);
+    dispatch(setActiveKeyboardScope(null));
+  };
+
+  const handleEditorDidMount = (editor: any, _monaco: any) => {
+    ref.current = editor;
+
+    editor.onDidFocusEditorText(() => {
+      setIsEditing(true);
+      dispatch(setActiveKeyboardScope("code"));
+    });
+
+    editor.onDidBlurEditorText(() => {
+      stopEditing();
+    });
+  };
+
+  const handleEditorChange = (newValue?: string) => {
+    setValue(newValue || "");
   };
 
   return (
@@ -62,9 +116,13 @@ const CodeNode = ({ id, selected, type, data }) => {
       minWidth={minWidth}
       minHeight={minHeight}
     >
-      <Box
-        ref={ref}
-        className={isDragging ? undefined : "nodrag"}
+      <EmbeddedEditorFrame
+        editTooltip="Edit code"
+        isDragging={isDragging}
+        isEditing={isEditing}
+        keyboardScope="code"
+        selected={selected}
+        onStartEditing={startEditing}
         sx={{
           ...styles.container,
           border: `${data.stroke.width}px solid ${hexToRgba(
@@ -72,21 +130,31 @@ const CodeNode = ({ id, selected, type, data }) => {
             data.stroke.opacity / 100
           )}`,
         }}
-        onClick={handleFocus}
       >
-        <Editor
-          onMount={handleEditorDidMount}
-          height="100%"
-          width="100%"
-          key={data.code.language || "plaintext"}
-          defaultLanguage={data.code.language || "plaintext"}
-          defaultValue={value}
-          theme={theme.palette.mode === "dark" ? "vs-dark" : "vs-light"}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          onChange={handleEditorChange}
-        />
-      </Box>
+        <Box
+          sx={{
+            width: "100%",
+            height: "100%",
+            pointerEvents: isEditing ? "auto" : "none",
+            cursor: isEditing ? "text" : "move",
+          }}
+        >
+          <Editor
+            onMount={handleEditorDidMount}
+            height="100%"
+            width="100%"
+            key={data.code.language || "plaintext"}
+            defaultLanguage={data.code.language || "plaintext"}
+            value={value}
+            theme={theme.palette.mode === "dark" ? "vs-dark" : "vs-light"}
+            options={{
+              readOnly: !isEditing,
+              domReadOnly: !isEditing,
+            }}
+            onChange={handleEditorChange}
+          />
+        </Box>
+      </EmbeddedEditorFrame>
     </BaseNode>
   );
 };

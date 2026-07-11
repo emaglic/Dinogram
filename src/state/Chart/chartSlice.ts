@@ -24,63 +24,336 @@ interface ChartState {
   timestamp: number;
 }
 
+type ChartHistoryEntry =
+  | {
+      type: "snapshot";
+      before: ChartState;
+      after: ChartState;
+      timestamp: number;
+    }
+  | { type: "nodes-added"; nodes: ChartNode[]; timestamp: number }
+  | {
+      type: "nodes-deleted";
+      nodes: { node: ChartNode; index: number }[];
+      timestamp: number;
+    }
+  | {
+      type: "nodes-updated";
+      updates: { before: ChartNode; after: ChartNode }[];
+      timestamp: number;
+    }
+  | { type: "edges-added"; edges: ChartEdge[]; timestamp: number }
+  | {
+      type: "edges-deleted";
+      edges: { edge: ChartEdge; index: number }[];
+      timestamp: number;
+    }
+  | {
+      type: "edges-updated";
+      updates: { before: ChartEdge; after: ChartEdge }[];
+      timestamp: number;
+    };
+
 interface ChartHistoryState {
-  history: ChartState[];
-  currentIndex: number;
+  present: ChartState;
+  history: ChartHistoryEntry[];
+  future: ChartHistoryEntry[];
   undoLimit: number;
-  historyLockUntil: number | null; // ⏳ Prevents edits for a short period after undo/redo
-  historyCooldownMs: number; // ⏳ Configurable cooldown period
+  historyLockUntil: number | null;
+  historyCooldownMs: number;
 }
 
 const initialState: ChartHistoryState = {
-  history: [{ ...getNewChart(), timestamp: Date.now() }],
-  currentIndex: 0,
+  present: { ...getNewChart(), timestamp: Date.now() },
+  history: [],
+  future: [],
   undoLimit: 100,
   historyLockUntil: null,
-  historyCooldownMs: 500, // 🕒 1-second cooldown after undo/redo
+  historyCooldownMs: 500,
 };
 
-// ✅ Only allow a new history entry if it's a true user edit
 const pushToHistory = (
   state: ChartHistoryState,
   newEntry: { nodes: ChartNode[]; edges: ChartEdge[] }
 ) => {
   const newTimestamp = Date.now();
+  const latest = state.present;
+  const nextEntry = {
+    nodes: preserveEditorData(newEntry.nodes, latest.nodes),
+    edges: newEntry.edges,
+  };
 
-  // ⏳ Write history to currentIndex during cooldown period.
   if (state.historyLockUntil && newTimestamp < state.historyLockUntil) {
-    // console.log("⏳ Skipping history update (Cooldown active)");
-    state.history[state.currentIndex] = {
-      ...newEntry,
+    state.present = {
+      ...nextEntry,
       timestamp: newTimestamp,
     };
     return;
   }
 
-  const latest = state.history[state.currentIndex];
-
-  // 🔹 Prevent duplicate states
-  if (isEqual({ nodes: latest.nodes, edges: latest.edges }, newEntry)) {
-    // console.log("🔄 Skipping duplicate state.");
+  if (isEqual({ nodes: latest.nodes, edges: latest.edges }, nextEntry)) {
     return;
   }
 
-  // ✅ If this edit is NOT caused by undo/redo, clear redo history
-  if (state.currentIndex < state.history.length - 1) {
-    // console.log("✂️ Clearing redo history (User Edit Detected)");
-    state.history = state.history.slice(0, state.currentIndex + 1);
-  }
+  state.future = [];
+  state.history.push({
+    type: "snapshot",
+    before: latest,
+    after: { ...nextEntry, timestamp: newTimestamp },
+    timestamp: newTimestamp,
+  });
 
-  // ✅ Maintain undo limit
-  if (state.history.length >= state.undoLimit) {
+  if (state.history.length > state.undoLimit) {
     state.history.shift();
-    state.currentIndex--; // Adjust index after shift
   }
 
-  // ✅ Add new entry
-  state.history.push({ ...newEntry, timestamp: newTimestamp });
-  state.currentIndex = state.history.length - 1;
-  state.historyLockUntil = null; // Reset cooldown
+  state.present = { ...nextEntry, timestamp: newTimestamp };
+  state.historyLockUntil = null;
+};
+
+const getEditorDataPatch = (node: ChartNode) => {
+  const nodeWithEditorData = node as any;
+
+  if (
+    nodeWithEditorData.type === "richText" &&
+    nodeWithEditorData.data?.content !== undefined
+  ) {
+    return { content: nodeWithEditorData.data?.content };
+  }
+
+  if (
+    nodeWithEditorData.type === "code" &&
+    nodeWithEditorData.data?.code !== undefined
+  ) {
+    return { code: nodeWithEditorData.data?.code };
+  }
+
+  return null;
+};
+
+const preserveEditorData = (
+  targetNodes: ChartNode[],
+  sourceNodes: ChartNode[]
+) => {
+  const sourceById = new Map(sourceNodes.map((node) => [node.id, node]));
+
+  return targetNodes.map((node) => {
+    const sourceNode = sourceById.get(node.id);
+    const editorDataPatch = sourceNode
+      ? getEditorDataPatch(sourceNode)
+      : null;
+
+    if (!editorDataPatch) {
+      return node;
+    }
+
+    return {
+      ...node,
+      data: {
+        ...node.data,
+        ...editorDataPatch,
+      },
+    };
+  });
+};
+
+const preserveEditorDataInHistoryEntry = (
+  entry: ChartHistoryEntry,
+  sourceNodes: ChartNode[]
+): ChartHistoryEntry => {
+  switch (entry.type) {
+    case "snapshot":
+      return {
+        ...entry,
+        before: {
+          ...entry.before,
+          nodes: preserveEditorData(entry.before.nodes, sourceNodes),
+        },
+        after: {
+          ...entry.after,
+          nodes: preserveEditorData(entry.after.nodes, sourceNodes),
+        },
+      };
+    case "nodes-added":
+      return {
+        ...entry,
+        nodes: preserveEditorData(entry.nodes, sourceNodes),
+      };
+    case "nodes-deleted":
+      return {
+        ...entry,
+        nodes: entry.nodes.map(({ node, index }) => ({
+          node: preserveEditorData([node], sourceNodes)[0],
+          index,
+        })),
+      };
+    case "nodes-updated":
+      return {
+        ...entry,
+        updates: entry.updates.map(({ before, after }) => ({
+          before: preserveEditorData([before], sourceNodes)[0],
+          after: preserveEditorData([after], sourceNodes)[0],
+        })),
+      };
+    default:
+      return entry;
+  }
+};
+
+const isSelectionOnlyChange = (change: { type?: string }) =>
+  change.type === "select";
+
+const insertNodesAtIndexes = (
+  nodes: ChartNode[],
+  indexedNodes: { node: ChartNode; index: number }[]
+) => {
+  const nextNodes = [...nodes];
+  indexedNodes
+    .slice()
+    .sort((a, b) => a.index - b.index)
+    .forEach(({ node, index }) => {
+      nextNodes.splice(index, 0, node);
+    });
+  return nextNodes;
+};
+
+const insertEdgesAtIndexes = (
+  edges: ChartEdge[],
+  indexedEdges: { edge: ChartEdge; index: number }[]
+) => {
+  const nextEdges = [...edges];
+  indexedEdges
+    .slice()
+    .sort((a, b) => a.index - b.index)
+    .forEach(({ edge, index }) => {
+      nextEdges.splice(index, 0, edge);
+    });
+  return nextEdges;
+};
+
+const applyUndoEntry = (
+  entry: ChartHistoryEntry,
+  present: ChartState
+): ChartState => {
+  switch (entry.type) {
+    case "snapshot":
+      return entry.before;
+    case "nodes-added": {
+      const addedIds = new Set(entry.nodes.map((node) => node.id));
+      return {
+        ...present,
+        nodes: present.nodes.filter((node) => !addedIds.has(node.id)),
+      };
+    }
+    case "nodes-deleted":
+      return {
+        ...present,
+        nodes: insertNodesAtIndexes(present.nodes, entry.nodes),
+      };
+    case "nodes-updated":
+      return {
+        ...present,
+        nodes: present.nodes.map((node) => {
+          const update = entry.updates.find(({ before }) => before.id === node.id);
+          return update ? update.before : node;
+        }),
+      };
+    case "edges-added": {
+      const addedIds = new Set(entry.edges.map((edge) => edge.id));
+      return {
+        ...present,
+        edges: present.edges.filter((edge) => !addedIds.has(edge.id)),
+      };
+    }
+    case "edges-deleted":
+      return {
+        ...present,
+        edges: insertEdgesAtIndexes(present.edges, entry.edges),
+      };
+    case "edges-updated":
+      return {
+        ...present,
+        edges: present.edges.map((edge) => {
+          const update = entry.updates.find(({ before }) => before.id === edge.id);
+          return update ? update.before : edge;
+        }),
+      };
+  }
+};
+
+const applyRedoEntry = (
+  entry: ChartHistoryEntry,
+  present: ChartState
+): ChartState => {
+  switch (entry.type) {
+    case "snapshot":
+      return entry.after;
+    case "nodes-added":
+      return {
+        ...present,
+        nodes: [...present.nodes, ...entry.nodes],
+      };
+    case "nodes-deleted": {
+      const deletedIds = new Set(entry.nodes.map(({ node }) => node.id));
+      return {
+        ...present,
+        nodes: present.nodes.filter((node) => !deletedIds.has(node.id)),
+      };
+    }
+    case "nodes-updated":
+      return {
+        ...present,
+        nodes: present.nodes.map((node) => {
+          const update = entry.updates.find(({ after }) => after.id === node.id);
+          return update ? update.after : node;
+        }),
+      };
+    case "edges-added":
+      return {
+        ...present,
+        edges: [...present.edges, ...entry.edges],
+      };
+    case "edges-deleted": {
+      const deletedIds = new Set(entry.edges.map(({ edge }) => edge.id));
+      return {
+        ...present,
+        edges: present.edges.filter((edge) => !deletedIds.has(edge.id)),
+      };
+    }
+    case "edges-updated":
+      return {
+        ...present,
+        edges: present.edges.map((edge) => {
+          const update = entry.updates.find(({ after }) => after.id === edge.id);
+          return update ? update.after : edge;
+        }),
+      };
+  }
+};
+
+const pushHistoryEntry = (
+  state: ChartHistoryState,
+  entry: ChartHistoryEntry,
+  nextPresent: ChartState
+) => {
+  if (
+    isEqual(
+      { nodes: state.present.nodes, edges: state.present.edges },
+      { nodes: nextPresent.nodes, edges: nextPresent.edges }
+    )
+  ) {
+    return;
+  }
+
+  state.future = [];
+  state.history.push(entry);
+
+  if (state.history.length > state.undoLimit) {
+    state.history.shift();
+  }
+
+  state.present = nextPresent;
+  state.historyLockUntil = null;
 };
 
 const chartSlice = createSlice({
@@ -92,7 +365,7 @@ const chartSlice = createSlice({
     onNodesChange: (state, action) => {
       const [payload, dragLockAxis] = action.payload;
 
-      let currentNodes = state.history[state.currentIndex].nodes;
+      let currentNodes = state.present.nodes;
 
       const updatedPayload = payload.map((p) => {
         let returnValue = handleDragLockAxis(p, currentNodes, dragLockAxis);
@@ -110,14 +383,20 @@ const chartSlice = createSlice({
 
       const updatedNodes = applyNodeChanges(updatedPayload, currentNodes);
 
+      if (payload.every(isSelectionOnlyChange)) {
+        state.present.nodes = updatedNodes;
+        state.present.timestamp = Date.now();
+        return;
+      }
+
       pushToHistory(state, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
       });
     },
     onSelectNode: (state, action) => {
       const { id, keyboardKeys } = action.payload;
-      const updatedNodes = state.history[state.currentIndex].nodes.map(
+      const updatedNodes = state.present.nodes.map(
         (node) => ({
           ...node,
           selected:
@@ -130,49 +409,68 @@ const chartSlice = createSlice({
       );
 
       // Clear all selected edges when selecting a node
-      const updatedEdges = state.history[state.currentIndex].edges.map(
+      const updatedEdges = state.present.edges.map(
         (edge) => ({
           ...edge,
           selected: false,
         })
       );
 
-      pushToHistory(state, {
-        nodes: updatedNodes,
-        edges: updatedEdges,
-      });
+      state.present.nodes = updatedNodes;
+      state.present.edges = updatedEdges;
+      state.present.timestamp = Date.now();
     },
     updateNodeOrder: (state, action) => {
       pushToHistory(state, {
         nodes: action.payload,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
       });
     },
     createNode: (state, action) => {
       const newNode = action.payload;
       const updatedNodes = [
-        ...state.history[state.currentIndex].nodes.map((node) => ({
+        ...state.present.nodes.map((node) => ({
           ...node,
           selected: false,
         })),
         newNode,
       ];
-      pushToHistory(state, {
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "nodes-added",
+        nodes: [newNode],
+        timestamp,
+      }, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
+        timestamp,
       });
     },
     updateNode: (state, action) => {
-      const updatedNodes = state.history[state.currentIndex].nodes.map((node) =>
+      const previousNode = state.present.nodes.find(
+        (node) => node.id === action.payload.id
+      );
+      const updatedNodes = state.present.nodes.map((node) =>
         node.id === action.payload.id ? action.payload : node
       );
-      pushToHistory(state, {
+
+      if (!previousNode) {
+        return;
+      }
+
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "nodes-updated",
+        updates: [{ before: previousNode, after: action.payload }],
+        timestamp,
+      }, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
+        timestamp,
       });
     },
     updateNodes: (state, action) => {
-      const updatedNodes = state.history[state.currentIndex].nodes.map(
+      const updatedNodes = state.present.nodes.map(
         (node) => {
           const updatedNode = action.payload.find(
             (newNode: ChartNode) => newNode.id === node.id
@@ -191,7 +489,7 @@ const chartSlice = createSlice({
       );
       pushToHistory(state, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
       });
     },
     pasteNodes: (
@@ -202,7 +500,7 @@ const chartSlice = createSlice({
       }>
     ) => {
       // Deselect all current nodes.
-      let updatedNodes = state.history[state.currentIndex].nodes.map(
+      let updatedNodes = state.present.nodes.map(
         (node) => ({
           ...node,
           selected: false,
@@ -242,13 +540,13 @@ const chartSlice = createSlice({
 
       pushToHistory(state, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
       });
     },
 
     duplicateNodes: (state, action: PayloadAction<ChartNode[]>) => {
       console.log("action.payload: ", action.payload);
-      let updatedNodes = state.history[state.currentIndex].nodes.map(
+      let updatedNodes = state.present.nodes.map(
         (node) => ({
           ...node,
           selected: false,
@@ -277,46 +575,89 @@ const chartSlice = createSlice({
       }
       pushToHistory(state, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
       });
     },
     deleteNodes: {
       reducer: (state, action: PayloadAction<ChartNode[] | undefined>) => {
-        let updatedNodes = state.history[state.currentIndex].nodes;
+        let updatedNodes = state.present.nodes;
+        let deletedNodeIds = new Set<string>();
         if (action?.payload) {
-          const idsToDelete = new Set(action.payload.map((node) => node.id));
+          deletedNodeIds = new Set(action.payload.map((node) => node.id));
           updatedNodes = updatedNodes.filter(
-            (node) => !idsToDelete.has(node.id)
+            (node) => !deletedNodeIds.has(node.id)
           );
         } else {
-          updatedNodes = state.history[state.currentIndex].nodes.filter(
+          deletedNodeIds = new Set(
+            state.present.nodes
+              .filter(
+                (node) => node.selected && !node.data.locked && node.data.visible
+              )
+              .map((node) => node.id)
+          );
+          updatedNodes = state.present.nodes.filter(
             (node) => !node.selected || node.data.locked || !node.data.visible
           );
         }
 
-        pushToHistory(state, {
+        const deletedNodes = state.present.nodes
+          .map((node, index) => ({ node, index }))
+          .filter(({ node }) => deletedNodeIds.has(node.id));
+
+        const timestamp = Date.now();
+        pushHistoryEntry(state, {
+          type: "nodes-deleted",
+          nodes: deletedNodes,
+          timestamp,
+        }, {
           nodes: updatedNodes,
-          edges: state.history[state.currentIndex].edges,
+          edges: state.present.edges,
+          timestamp,
         });
       },
       prepare: (payload?: ChartNode[]) => ({ payload }),
     },
     updateNodeData: (state, action) => {
-      const updatedNodes = state.history[state.currentIndex].nodes.map((node) =>
+      const previousNode = state.present.nodes.find(
+        (node) => node.id === action.payload.id
+      );
+      const updatedNodes = state.present.nodes.map((node) =>
         node.id === action.payload.id
           ? { ...node, data: { ...node.data, ...action.payload.data } }
           : node
       );
-      pushToHistory(state, {
+
+      const nextNode = updatedNodes.find((node) => node.id === action.payload.id);
+
+      if (!previousNode || !nextNode) {
+        return;
+      }
+
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "nodes-updated",
+        updates: [{ before: previousNode, after: nextNode }],
+        timestamp,
+      }, {
         nodes: updatedNodes,
-        edges: state.history[state.currentIndex].edges,
+        edges: state.present.edges,
+        timestamp,
       });
+    },
+    updateNodeDataWithoutHistory: (state, action) => {
+      const currentEntry = state.present;
+      currentEntry.nodes = currentEntry.nodes.map((node) =>
+        node.id === action.payload.id
+          ? { ...node, data: { ...node.data, ...action.payload.data } }
+          : node
+      );
+      currentEntry.timestamp = Date.now();
     },
 
     // Edge Reducers
     // ===============================================
     onConnect: (state, action) => {
-      const edges = state.history[state.currentIndex].edges;
+      const edges = state.present.edges;
       const updatedEdges = addEdge(
         {
           ...action.payload,
@@ -324,27 +665,42 @@ const chartSlice = createSlice({
           type: "customEdge",
           selected: true,
         },
-        state.history[state.currentIndex].edges
+        state.present.edges
       );
-      pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+      const addedEdges = updatedEdges.filter(
+        (edge) => !edges.some((existingEdge) => existingEdge.id === edge.id)
+      );
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "edges-added",
+        edges: addedEdges,
+        timestamp,
+      }, {
+        nodes: state.present.nodes,
         edges: updatedEdges,
+        timestamp,
       });
     },
     onEdgesChange: (state, action) => {
       const updatedEdges = applyEdgeChanges(
         action.payload,
-        state.history[state.currentIndex].edges
+        state.present.edges
       );
 
+      if (action.payload.every(isSelectionOnlyChange)) {
+        state.present.edges = updatedEdges;
+        state.present.timestamp = Date.now();
+        return;
+      }
+
       pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+        nodes: state.present.nodes,
         edges: updatedEdges,
       });
     },
     onSelectEdge: (state, action) => {
       const { id, keyboardKeys } = action.payload;
-      const updatedEdges = state.history[state.currentIndex].edges.map(
+      const updatedEdges = state.present.edges.map(
         (edge) => ({
           ...edge,
           selected:
@@ -357,49 +713,68 @@ const chartSlice = createSlice({
       );
 
       // Clear all selected nodes when selecting an edge
-      const updatedNodes = state.history[state.currentIndex].nodes.map(
+      const updatedNodes = state.present.nodes.map(
         (node) => ({
           ...node,
           selected: false,
         })
       );
 
-      pushToHistory(state, {
-        nodes: updatedNodes,
-        edges: updatedEdges,
-      });
+      state.present.nodes = updatedNodes;
+      state.present.edges = updatedEdges;
+      state.present.timestamp = Date.now();
     },
     updateEdgeOrder: (state, action) => {
       pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+        nodes: state.present.nodes,
         edges: action.payload,
       });
     },
     createEdge: (state, action) => {
       const newEdge = action.payload;
       const updatedEdges = [
-        ...state.history[state.currentIndex].edges.map((edge) => ({
+        ...state.present.edges.map((edge) => ({
           ...edge,
           selected: false,
         })),
         newEdge,
       ];
-      pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "edges-added",
+        edges: [newEdge],
+        timestamp,
+      }, {
+        nodes: state.present.nodes,
         edges: updatedEdges,
+        timestamp,
       });
     },
     updateEdge: (state, action) => {
-      const updatedEdges = state.history[state.currentIndex].edges.map((edge) =>
+      const previousEdge = state.present.edges.find(
+        (edge) => edge.id === action.payload.id
+      );
+      const updatedEdges = state.present.edges.map((edge) =>
         edge.id === action.payload.id ? action.payload : edge
       );
-      pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+
+      if (!previousEdge) {
+        return;
+      }
+
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "edges-updated",
+        updates: [{ before: previousEdge, after: action.payload }],
+        timestamp,
+      }, {
+        nodes: state.present.nodes,
         edges: updatedEdges,
+        timestamp,
       });
     },
     updateEdges: (state, action?: PayloadAction<ChartEdge[]> | undefined) => {
-      const updatedEdges = state.history[state.currentIndex].edges.map(
+      const updatedEdges = state.present.edges.map(
         (edge) => {
           const updatedEdge = action?.payload.find(
             (newEdge) => newEdge.id === edge.id
@@ -417,39 +792,74 @@ const chartSlice = createSlice({
         }
       );
       pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+        nodes: state.present.nodes,
         edges: updatedEdges,
       });
     },
     deleteEdges: {
       reducer: (state, action: PayloadAction<ChartEdge[] | undefined>) => {
-        let updatedEdges = state.history[state.currentIndex].edges;
+        let updatedEdges = state.present.edges;
+        let deletedEdgeIds = new Set<string>();
         if (action?.payload) {
-          const idsToDelete = new Set(action.payload.map((edge) => edge.id));
+          deletedEdgeIds = new Set(action.payload.map((edge) => edge.id));
           updatedEdges = updatedEdges.filter(
-            (edge) => !idsToDelete.has(edge.id)
+            (edge) => !deletedEdgeIds.has(edge.id)
           );
         } else {
-          updatedEdges = state.history[state.currentIndex].edges.filter(
+          deletedEdgeIds = new Set(
+            state.present.edges
+              .filter(
+                (edge) => edge.selected && !edge.data.locked && edge.data.visible
+              )
+              .map((edge) => edge.id)
+          );
+          updatedEdges = state.present.edges.filter(
             (edge) => !edge.selected || edge.data.locked || !edge.data.visible
           );
         }
-        pushToHistory(state, {
-          nodes: state.history[state.currentIndex].nodes,
+
+        const deletedEdges = state.present.edges
+          .map((edge, index) => ({ edge, index }))
+          .filter(({ edge }) => deletedEdgeIds.has(edge.id));
+
+        const timestamp = Date.now();
+        pushHistoryEntry(state, {
+          type: "edges-deleted",
+          edges: deletedEdges,
+          timestamp,
+        }, {
+          nodes: state.present.nodes,
           edges: updatedEdges,
+          timestamp,
         });
       },
       prepare: (payload?: ChartEdge[]) => ({ payload }),
     },
     updateEdgeData: (state, action) => {
-      const updatedEdges = state.history[state.currentIndex].edges.map((edge) =>
+      const previousEdge = state.present.edges.find(
+        (edge) => edge.id === action.payload.id
+      );
+      const updatedEdges = state.present.edges.map((edge) =>
         edge.id === action.payload.id
           ? { ...edge, data: { ...edge.data, ...action.payload.data } }
           : edge
       );
-      pushToHistory(state, {
-        nodes: state.history[state.currentIndex].nodes,
+
+      const nextEdge = updatedEdges.find((edge) => edge.id === action.payload.id);
+
+      if (!previousEdge || !nextEdge) {
+        return;
+      }
+
+      const timestamp = Date.now();
+      pushHistoryEntry(state, {
+        type: "edges-updated",
+        updates: [{ before: previousEdge, after: nextEdge }],
+        timestamp,
+      }, {
+        nodes: state.present.nodes,
         edges: updatedEdges,
+        timestamp,
       });
     },
 
@@ -463,18 +873,35 @@ const chartSlice = createSlice({
       pushToHistory(state, { nodes: newEntry.nodes, edges: newEntry.edges });
     },
     undo: (state) => {
-      // Prevent Undoing to 0 index which is the empty chart
-      if (state.currentIndex > 1) {
-        // console.log("↩️ UNDO Fired!");
-        state.currentIndex--;
-        state.historyLockUntil = Date.now() + state.historyCooldownMs; // 🕒 Start cooldown
+      const entry = state.history.pop();
+
+      if (entry) {
+        const currentNodes = state.present.nodes;
+        const nextEntry = preserveEditorDataInHistoryEntry(entry, currentNodes);
+        const nextPresent = applyUndoEntry(nextEntry, state.present);
+        state.present = {
+          ...nextPresent,
+          nodes: preserveEditorData(nextPresent.nodes, currentNodes),
+          timestamp: Date.now(),
+        };
+        state.future.push(nextEntry);
+        state.historyLockUntil = Date.now() + state.historyCooldownMs;
       }
     },
     redo: (state) => {
-      if (state.currentIndex < state.history.length - 1) {
-        // console.log("🔁 REDO Fired!");
-        state.currentIndex++;
-        state.historyLockUntil = Date.now() + state.historyCooldownMs; // 🕒 Start cooldown
+      const entry = state.future.pop();
+
+      if (entry) {
+        const currentNodes = state.present.nodes;
+        const nextEntry = preserveEditorDataInHistoryEntry(entry, currentNodes);
+        const nextPresent = applyRedoEntry(nextEntry, state.present);
+        state.present = {
+          ...nextPresent,
+          nodes: preserveEditorData(nextPresent.nodes, currentNodes),
+          timestamp: Date.now(),
+        };
+        state.history.push(nextEntry);
+        state.historyLockUntil = Date.now() + state.historyCooldownMs;
       }
     },
   },
@@ -491,6 +918,7 @@ export const {
   duplicateNodes,
   deleteNodes,
   updateNodeData,
+  updateNodeDataWithoutHistory,
 
   onEdgesChange,
   onConnect,
@@ -507,19 +935,9 @@ export const {
   redo,
 } = chartSlice.actions;
 
-/* export const selectChart = (state: RootState): ChartState =>
-  state.chart.history[state.chart.currentIndex];
-export const selectNodes = (state: RootState): ChartNode[] =>
-  state.chart.history[state.chart.currentIndex].nodes;
-export const selectEdges = (state: RootState): ChartEdge[] =>
-  state.chart.history[state.chart.currentIndex].edges; 
-export const selectChartHistory = (state: RootState): ChartState[] =>
-  state.chart.history;
-*/
-
 export const selectChart = createSelector(
   (state: RootState) => state.chart,
-  (chart) => chart.history[chart.currentIndex]
+  (chart) => chart.present
 );
 
 export const selectNodes = createSelector(selectChart, (chart) => chart.nodes);
