@@ -18,13 +18,21 @@ import {
   ExpandVertical,
   Undo,
   Redo,
+  GroupSelected,
+  UngroupSelected,
 } from "@/components/Controls";
-import { selectSelectedNodes } from "@/state/Chart/chartSlice";
+import {
+  selectCanGroupSelectedNodes,
+  selectCanUngroupSelectedNodes,
+  selectSelectedNodes,
+} from "@/state/Chart/chartSlice";
 
 const TopControls = () => {
   const theme = useTheme();
   const styles = Styles(theme);
   const nodes = useSelector(selectSelectedNodes);
+  const canGroup = useSelector(selectCanGroupSelectedNodes);
+  const canUngroup = useSelector(selectCanUngroupSelectedNodes);
 
   return (
     <Box sx={styles.container}>
@@ -52,7 +60,18 @@ const TopControls = () => {
             <ExpandHorizontal />
             <ExpandVertical />
           </Box>
+          {(canGroup || canUngroup) && (
+            <Box sx={styles.section}>
+              <GroupSelected />
+              <UngroupSelected />
+            </Box>
+          )}
         </>
+      )}
+      {nodes.length <= 1 && canUngroup && (
+        <Box sx={styles.section}>
+          <UngroupSelected />
+        </Box>
       )}
     </Box>
   );

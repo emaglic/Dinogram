@@ -1,8 +1,14 @@
 import React from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import { Box, Typography } from "@mui/material";
+import {
+  selectCanGroupSelectedNodes,
+  selectCanUngroupSelectedNodes,
+  selectSelectedNodes,
+} from "@/state/Chart/chartSlice";
+
 import {
   AlignTop,
   AlignBottom,
@@ -16,40 +22,62 @@ import {
   CompressVertical,
   ExpandHorizontal,
   ExpandVertical,
+  GroupSelected,
+  UngroupSelected,
 } from "@/components/Controls";
 
 const MultiLayerOpts = () => {
   const theme = useTheme();
   const styles = Styles(theme);
+  const nodes = useSelector(selectSelectedNodes);
+  const canGroup = useSelector(selectCanGroupSelectedNodes);
+  const canUngroup = useSelector(selectCanUngroupSelectedNodes);
+  const showMultiNodeTools = nodes.length > 1;
+
   return (
     <Box sx={styles.container}>
-      <Box sx={styles.toolRow}>
-        <Typography>Alignment</Typography>
-        <Box sx={styles.row}>
-          <AlignLeft />
-          <AlignCenterHorz />
-          <AlignRight />
-          <AlignTop />
-          <AlignCenterVert />
-          <AlignBottom />
+      {(canGroup || canUngroup) && (
+        <Box sx={styles.toolRow}>
+          <Typography>Group</Typography>
+          <Box sx={styles.row}>
+            <GroupSelected />
+            <UngroupSelected />
+          </Box>
         </Box>
-      </Box>
-      <Box sx={styles.toolRow}>
-        <Typography>Distribute</Typography>
-        <Box sx={styles.row}>
-          <DistributeHorizontal />
-          <DistributeVertical />
+      )}
+      {showMultiNodeTools && (
+        <Box sx={styles.toolRow}>
+          <Typography>Alignment</Typography>
+          <Box sx={styles.row}>
+            <AlignLeft />
+            <AlignCenterHorz />
+            <AlignRight />
+            <AlignTop />
+            <AlignCenterVert />
+            <AlignBottom />
+          </Box>
         </Box>
-      </Box>
-      <Box sx={styles.toolRow}>
-        <Typography>Transform</Typography>
-        <Box sx={styles.row}>
-          <CompressHorizontal />
-          <CompressVertical />
-          <ExpandHorizontal />
-          <ExpandVertical />
+      )}
+      {showMultiNodeTools && (
+        <Box sx={styles.toolRow}>
+          <Typography>Distribute</Typography>
+          <Box sx={styles.row}>
+            <DistributeHorizontal />
+            <DistributeVertical />
+          </Box>
         </Box>
-      </Box>
+      )}
+      {showMultiNodeTools && (
+        <Box sx={styles.toolRow}>
+          <Typography>Transform</Typography>
+          <Box sx={styles.row}>
+            <CompressHorizontal />
+            <CompressVertical />
+            <ExpandHorizontal />
+            <ExpandVertical />
+          </Box>
+        </Box>
+      )}
     </Box>
   );
 };

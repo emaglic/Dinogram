@@ -12,6 +12,8 @@ import ExpandHorizontal from "./Stretch/ExpandHorizontal";
 import ExpandVertical from "./Stretch/ExpandVertical";
 import Undo from "./History/Undo";
 import Redo from "./History/Redo";
+import GroupSelected from "./Grouping/GroupSelected";
+import UngroupSelected from "./Grouping/UngroupSelected";
 
 export {
   AlignBottom,
@@ -28,4 +30,6 @@ export {
   ExpandVertical,
   Undo,
   Redo,
+  GroupSelected,
+  UngroupSelected,
 };

@@ -10,6 +10,8 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import LockIcon from "@mui/icons-material/Lock";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
 import shapeMap from "@/map/shape-map";
 import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import { deleteNodes } from "@/state/Chart/chartSlice";
@@ -22,6 +24,10 @@ interface Props {
   keyboardKeys: KeyboardKeysType;
   isDragging: boolean;
   onContextMenu: (evt: MouseEvent<HTMLElement>) => void;
+  depth?: number;
+  isGroup?: boolean;
+  isExpanded?: boolean;
+  onToggleExpanded?: (evt: MouseEvent<HTMLElement>) => void;
 }
 
 const NodeLayer = ({
@@ -29,6 +35,10 @@ const NodeLayer = ({
   keyboardKeys,
   isDragging,
   onContextMenu,
+  depth = 0,
+  isGroup = false,
+  isExpanded = false,
+  onToggleExpanded,
 }: Props) => {
   const dispatch = useDispatch();
   const theme = useTheme();
@@ -71,10 +81,25 @@ const NodeLayer = ({
       <Box
         onClick={handleSelected}
         onContextMenu={onContextMenu}
-        sx={{ ...styles.container(node) }}
+        sx={{ ...styles.container(node, depth) }}
       >
         {/* <Checkbox checked={node.selected} onChange={handleClicked} /> */}
         <Box sx={styles.left}>
+          {isGroup ? (
+            <Box
+              onClick={onToggleExpanded}
+              sx={styles.disclosureButton}
+              title={isExpanded ? "Collapse group" : "Expand group"}
+            >
+              {isExpanded ? (
+                <KeyboardArrowDownIcon sx={styles.icon} />
+              ) : (
+                <KeyboardArrowRightIcon sx={styles.icon} />
+              )}
+            </Box>
+          ) : (
+            <Box sx={styles.disclosureSpacer} />
+          )}
           <ShapeSVG
             sx={styles.icon}
             component={

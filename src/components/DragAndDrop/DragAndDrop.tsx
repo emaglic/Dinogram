@@ -29,13 +29,13 @@ const DragAndDrop = ({
 
   const internalHandleDragEnd = (evt) => {
     const { active, over } = evt;
+    setIsDragging(false);
     if (!active?.id || !over?.id) return;
     if (active.id === over.id) return;
 
     const originalPos = getLayerPosition(items, active.id);
     const newPos = getLayerPosition(items, over.id);
-    setIsDragging(false);
-    handleDragEnd(arrayMove(items, originalPos, newPos));
+    handleDragEnd(arrayMove(items, originalPos, newPos), evt);
   };
 
   const sensors = useSensors(

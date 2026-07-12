@@ -22,7 +22,7 @@ const getContent = (nodes, edges) => {
     );
   }
 
-  if (nodes.length > 1) {
+  if (nodes.length > 1 || nodes.some((node) => node.type === "group")) {
     return <MultiLayerOpts />;
   }
 

@@ -297,6 +297,92 @@ const pruneTrailingGeometrySnapshots = (state: ChartHistoryState) => {
   }
 };
 
+const GROUP_PADDING = 24;
+
+const isGroupNode = (node: ChartNode) => node.type === "group";
+
+const isGroupableNode = (node: ChartNode) =>
+  node.selected &&
+  !isGroupNode(node) &&
+  !(node as any).parentId &&
+  node.data.visible &&
+  !node.data.locked;
+
+const getNodeWidth = (node: ChartNode) =>
+  node.width ?? (node as any).measured?.width ?? 0;
+
+const getNodeHeight = (node: ChartNode) =>
+  node.height ?? (node as any).measured?.height ?? 0;
+
+const createGroupNode = (
+  nodes: ChartNode[],
+  position: { x: number; y: number },
+  width: number,
+  height: number
+): ChartNode =>
+  ({
+    id: uuidv4(),
+    type: "group",
+    position,
+    width,
+    height,
+    selected: true,
+    data: {
+      zIndex: nodes.length,
+      type: "node",
+      visible: true,
+      locked: false,
+      iconKey: "layers",
+      label: `Group [${nodes.length}]`,
+      baseNodeComponent: {
+        showHeader: false,
+      },
+      rotation: 0,
+    },
+  } as ChartNode);
+
+const includeGroupedChildIds = (
+  nodes: ChartNode[],
+  initialIds: Set<string>
+) => {
+  const ids = new Set(initialIds);
+  let changed = true;
+
+  while (changed) {
+    changed = false;
+
+    nodes.forEach((node) => {
+      const parentId = (node as any).parentId;
+      if (parentId && ids.has(parentId) && !ids.has(node.id)) {
+        ids.add(node.id);
+        changed = true;
+      }
+    });
+  }
+
+  return ids;
+};
+
+const getGroupedChildIds = (nodes: ChartNode[], groupId: string) => {
+  const ids = includeGroupedChildIds(nodes, new Set([groupId]));
+  ids.delete(groupId);
+  return ids;
+};
+
+const getGroupCascadeData = (data: Partial<ChartNode["data"]>) => {
+  const cascadeData: Partial<ChartNode["data"]> = {};
+
+  if (data.visible !== undefined) {
+    cascadeData.visible = data.visible;
+  }
+
+  if (data.locked !== undefined) {
+    cascadeData.locked = data.locked;
+  }
+
+  return cascadeData;
+};
+
 const insertNodesAtIndexes = (
   nodes: ChartNode[],
   indexedNodes: { node: ChartNode; index: number }[]
@@ -733,6 +819,10 @@ const chartSlice = createSlice({
         let deletedNodeIds = new Set<string>();
         if (action?.payload) {
           deletedNodeIds = new Set(action.payload.map((node) => node.id));
+          deletedNodeIds = includeGroupedChildIds(
+            state.present.nodes,
+            deletedNodeIds
+          );
           updatedNodes = updatedNodes.filter(
             (node) => !deletedNodeIds.has(node.id)
           );
@@ -744,8 +834,12 @@ const chartSlice = createSlice({
               )
               .map((node) => node.id)
           );
+          deletedNodeIds = includeGroupedChildIds(
+            state.present.nodes,
+            deletedNodeIds
+          );
           updatedNodes = state.present.nodes.filter(
-            (node) => !node.selected || node.data.locked || !node.data.visible
+            (node) => !deletedNodeIds.has(node.id)
           );
         }
 
@@ -770,11 +864,25 @@ const chartSlice = createSlice({
       const previousNode = state.present.nodes.find(
         (node) => node.id === action.payload.id
       );
-      const updatedNodes = state.present.nodes.map((node) =>
-        node.id === action.payload.id
-          ? { ...node, data: { ...node.data, ...action.payload.data } }
-          : node
-      );
+      const cascadeData =
+        previousNode && isGroupNode(previousNode)
+          ? getGroupCascadeData(action.payload.data)
+          : {};
+      const cascadedChildIds =
+        Object.keys(cascadeData).length > 0 && previousNode
+          ? getGroupedChildIds(state.present.nodes, previousNode.id)
+          : new Set<string>();
+      const updatedNodes = state.present.nodes.map((node) => {
+        if (node.id === action.payload.id) {
+          return { ...node, data: { ...node.data, ...action.payload.data } };
+        }
+
+        if (cascadedChildIds.has(node.id)) {
+          return { ...node, data: { ...node.data, ...cascadeData } };
+        }
+
+        return node;
+      });
 
       const nextNode = updatedNodes.find((node) => node.id === action.payload.id);
 
@@ -782,10 +890,24 @@ const chartSlice = createSlice({
         return;
       }
 
+      const updates = state.present.nodes
+        .map((before) => {
+          const after = updatedNodes.find((node) => node.id === before.id);
+          return after && !isEqual(before, after) ? { before, after } : null;
+        })
+        .filter(
+          (update): update is { before: ChartNode; after: ChartNode } =>
+            update !== null
+        );
+
+      if (updates.length === 0) {
+        return;
+      }
+
       const timestamp = Date.now();
       pushHistoryEntry(state, {
         type: "nodes-updated",
-        updates: [{ before: previousNode, after: nextNode }],
+        updates,
         timestamp,
       }, {
         nodes: updatedNodes,
@@ -801,6 +923,166 @@ const chartSlice = createSlice({
           : node
       );
       currentEntry.timestamp = Date.now();
+    },
+    groupSelectedNodes: (state) => {
+      const selectedCandidates = state.present.nodes.filter(
+        (node) => node.selected
+      );
+      const selectedNodes = selectedCandidates.filter(isGroupableNode);
+
+      if (
+        selectedNodes.length < 2 ||
+        selectedNodes.length !== selectedCandidates.length
+      ) {
+        return;
+      }
+
+      const selectedIds = new Set(selectedNodes.map((node) => node.id));
+      const firstSelectedIndex = state.present.nodes.findIndex((node) =>
+        selectedIds.has(node.id)
+      );
+      const minX = Math.min(...selectedNodes.map((node) => node.position.x));
+      const minY = Math.min(...selectedNodes.map((node) => node.position.y));
+      const maxX = Math.max(
+        ...selectedNodes.map((node) => node.position.x + getNodeWidth(node))
+      );
+      const maxY = Math.max(
+        ...selectedNodes.map((node) => node.position.y + getNodeHeight(node))
+      );
+      const groupPosition = {
+        x: minX - GROUP_PADDING,
+        y: minY - GROUP_PADDING,
+      };
+      const groupNode = createGroupNode(
+        state.present.nodes,
+        groupPosition,
+        maxX - minX + GROUP_PADDING * 2,
+        maxY - minY + GROUP_PADDING * 2
+      );
+
+      const groupedChildren = state.present.nodes
+        .filter((node) => selectedIds.has(node.id))
+        .map(
+          (node) =>
+            ({
+              ...node,
+              selected: false,
+              parentId: groupNode.id,
+              position: {
+                x: node.position.x - groupPosition.x,
+                y: node.position.y - groupPosition.y,
+              },
+            } as ChartNode)
+        );
+
+      const groupedChildrenById = new Map(
+        groupedChildren.map((node) => [node.id, node])
+      );
+      const nextNodes: ChartNode[] = [];
+
+      state.present.nodes.forEach((node, index) => {
+        if (index === firstSelectedIndex) {
+          nextNodes.push(groupNode);
+        }
+
+        const groupedChild = groupedChildrenById.get(node.id);
+        if (groupedChild) {
+          nextNodes.push(groupedChild);
+          return;
+        }
+
+        nextNodes.push({ ...node, selected: false });
+      });
+
+      const timestamp = Date.now();
+      const nextPresent = {
+        nodes: nextNodes,
+        edges: state.present.edges.map((edge) => ({
+          ...edge,
+          selected: false,
+        })),
+        timestamp,
+      };
+
+      pushHistoryEntry(
+        state,
+        {
+          type: "snapshot",
+          before: state.present,
+          after: nextPresent,
+          timestamp,
+        },
+        nextPresent
+      );
+    },
+    ungroupSelectedNodes: (state) => {
+      const selectedGroupIds = new Set(
+        state.present.nodes
+          .filter((node) => node.selected && isGroupNode(node))
+          .map((node) => node.id)
+      );
+
+      if (selectedGroupIds.size === 0) {
+        return;
+      }
+
+      const groupById = new Map(
+        state.present.nodes
+          .filter((node) => selectedGroupIds.has(node.id))
+          .map((node) => [node.id, node])
+      );
+
+      const nextNodes = state.present.nodes.flatMap((node) => {
+        if (selectedGroupIds.has(node.id)) {
+          return [];
+        }
+
+        const parentId = (node as any).parentId;
+        const groupNode = parentId ? groupById.get(parentId) : null;
+
+        if (!groupNode) {
+          return [{ ...node, selected: false }];
+        }
+
+        const {
+          parentId: _parentId,
+          extent: _extent,
+          expandParent: _expandParent,
+          ...ungroupedNode
+        } = node as any;
+
+        return [
+          {
+            ...ungroupedNode,
+            selected: true,
+            position: {
+              x: groupNode.position.x + node.position.x,
+              y: groupNode.position.y + node.position.y,
+            },
+          } as ChartNode,
+        ];
+      });
+
+      const timestamp = Date.now();
+      const nextPresent = {
+        nodes: nextNodes,
+        edges: state.present.edges.map((edge) => ({
+          ...edge,
+          selected: false,
+        })),
+        timestamp,
+      };
+
+      pushHistoryEntry(
+        state,
+        {
+          type: "snapshot",
+          before: state.present,
+          after: nextPresent,
+          timestamp,
+        },
+        nextPresent
+      );
     },
 
     // Edge Reducers
@@ -1070,6 +1352,8 @@ export const {
   deleteNodes,
   updateNodeData,
   updateNodeDataWithoutHistory,
+  groupSelectedNodes,
+  ungroupSelectedNodes,
 
   onEdgesChange,
   onConnect,
@@ -1111,6 +1395,25 @@ export const selectSelectedNodes = createSelector(selectNodes, (nodes) =>
 
 export const selectSelectedEdges = createSelector(selectEdges, (edges) =>
   edges.filter((edge) => edge.selected)
+);
+
+export const selectCanGroupSelectedNodes = createSelector(
+  [selectSelectedNodes, selectSelectedEdges],
+  (nodes, edges) =>
+    edges.length === 0 &&
+    nodes.length > 1 &&
+    nodes.every(
+      (node) =>
+        node.type !== "group" &&
+        !(node as any).parentId &&
+        node.data.visible &&
+        !node.data.locked
+    )
+);
+
+export const selectCanUngroupSelectedNodes = createSelector(
+  selectSelectedNodes,
+  (nodes) => nodes.some((node) => node.type === "group")
 );
 
 export default chartSlice.reducer;

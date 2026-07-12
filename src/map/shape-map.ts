@@ -206,6 +206,7 @@ const icons = {
   },
   rotate: { key: "rotate", label: "Rotate", icon: RefreshIcon },
   refresh: { key: "refresh", label: "Refresh", icon: RefreshIcon },
+  layers: { key: "layers", label: "Layers", icon: LayersIcon },
 
   // Media & Files
   image: { key: "image", label: "Image", icon: ImageIcon },

@@ -6,6 +6,7 @@ import Image from "./Image";
 import Video from "./Video";
 import Code from "./Code";
 import Drawing from "./Drawing";
+import Group from "./Group";
 
 export const RichTextNode = RichText;
 export const WebNode = Web;
@@ -15,6 +16,7 @@ export const ImageNode = Image;
 export const VideoNode = Video;
 export const CodeNode = Code;
 export const DrawingNode = Drawing;
+export const GroupNode = Group;
 
 export const nodeTypes = {
   web: WebNode,
@@ -25,4 +27,5 @@ export const nodeTypes = {
   video: VideoNode,
   code: CodeNode,
   drawing: DrawingNode,
+  group: GroupNode,
 };

@@ -1,7 +1,7 @@
 import { Theme } from "@mui/system/createTheme";
 
 const Styles = (theme: Theme) => ({
-  container: (node) => ({
+  container: (node, depth = 0) => ({
     display: "flex",
     width: "100%",
     flexDirection: "row",
@@ -9,6 +9,7 @@ const Styles = (theme: Theme) => ({
     gap: "0.25rem",
     boxSizing: "border-box",
     padding: "0.55rem 0.5rem",
+    paddingLeft: `calc(0.5rem + ${depth} * 1.25rem)`,
     outline: `1px solid ${theme.palette.divider}`,
     backgroundColor: node.selected
       ? theme.palette.primary.main
@@ -42,6 +43,22 @@ const Styles = (theme: Theme) => ({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
+    width: "1rem",
+    height: "1rem",
+  },
+  disclosureButton: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "1rem",
+    height: "1rem",
+    flexShrink: 0,
+    cursor: "pointer",
+  },
+  disclosureSpacer: {
+    width: "1rem",
+    height: "1rem",
+    flexShrink: 0,
   },
   interactive: {
     cursor: "pointer",
