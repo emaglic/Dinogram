@@ -1,10 +1,13 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Box, Button, TextField, Typography } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import Styles from "./index.styles";
-const NewProject = ({ handleCreateNewProject }) => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+
+type NewProjectProps = {
+  handleCreateNewProject: (projectName: string) => void;
+};
+
+const NewProject = ({ handleCreateNewProject }: NewProjectProps) => {
+  const styles = Styles();
   const [value, setValue] = useState("");
   return (
     <Box>
