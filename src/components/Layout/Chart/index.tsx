@@ -16,6 +16,7 @@ import "@xyflow/react/dist/style.css";
 import { nodeTypes } from "@/components/Nodes/nodeTypes";
 import { edgeTypes } from "@/components/Edges";
 import {
+  selectActiveKeyboardScope,
   selectDragLockAxis,
   setActiveKeyboardScope,
   setDragging,
@@ -37,6 +38,7 @@ function Chart() {
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
   const colorMode = mode ? mode : prefersDarkMode.toString() ? "dark" : "light";
   const dragLockAxis = useSelector(selectDragLockAxis);
+  const activeKeyboardScope = useSelector(selectActiveKeyboardScope);
 
   const [
     handleContextMenuOpen,
@@ -113,6 +115,8 @@ function Chart() {
           colorMode={colorMode}
           selectionOnDrag={true}
           selectionMode={SelectionMode.Partial}
+          // Monaco's native edit context is a div, which canvas input detection misses.
+          panActivationKeyCode={activeKeyboardScope ? null : "Space"}
           onPaneClick={clearActiveEditorScope}
           onNodesChange={(evt) => dispatch(onNodesChange([evt, dragLockAxis]))}
           onEdgesChange={(evt) => dispatch(onEdgesChange(evt))}
