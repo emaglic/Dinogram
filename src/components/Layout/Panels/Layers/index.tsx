@@ -1,4 +1,3 @@
-import React, { useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import { Box, Typography } from "@mui/material";
 import Styles from "./index.style";
@@ -9,8 +8,6 @@ const LayersPanel = () => {
   const theme = useTheme();
   const styles = Styles(theme);
 
-  const [nodesPanelVisible, setNodesPanelVisible] = useState(true);
-  const [edgesPanelVisible, setEdgesPanelVisible] = useState(true);
 
   return (
     <Box sx={styles.container}>

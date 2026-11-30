@@ -1,6 +1,4 @@
-import React from "react";
 import { useSelector } from "react-redux";
-import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import { Box, Typography } from "@mui/material";
 import {
@@ -27,8 +25,7 @@ import {
 } from "@/components/Controls";
 
 const MultiLayerOpts = () => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
   const nodes = useSelector(selectSelectedNodes);
   const canGroup = useSelector(selectCanGroupSelectedNodes);
   const canUngroup = useSelector(selectCanUngroupSelectedNodes);

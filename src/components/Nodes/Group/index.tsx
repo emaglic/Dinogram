@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import { useRef } from "react";
 import { NodeResizer } from "@xyflow/react";
 import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -10,8 +10,10 @@ import {
   selectNodes,
 } from "@/state/Chart/chartSlice";
 import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
+import type { CanvasNodeProps } from "@/types/chart/nodes/props";
+import type { BaseNodeData } from "@/types/chart/nodes/base";
 
-const Group = ({ id, data, selected }: any) => {
+const Group = ({ id, data, selected }: CanvasNodeProps<BaseNodeData>) => {
   const dispatch = useDispatch();
   const theme = useTheme();
   const keyboardKeys = useSelector(selectKeyboardKeys);

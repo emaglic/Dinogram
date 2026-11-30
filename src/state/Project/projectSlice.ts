@@ -1,7 +1,6 @@
 import getNewProject from "@/base/project";
 import { RootState } from "../store";
 import { createSlice } from "@reduxjs/toolkit";
-import { createSelector } from "reselect";
 
 export interface ProjectState {
   id: string;
@@ -27,7 +26,7 @@ const projectSlice = createSlice({
   name: "project",
   initialState: initialValues,
   reducers: {
-    updateProject: (state, action) => {
+    updateProject: (_state, action) => {
       return action.payload;
     },
     updateProjectProps: (state, action) => {

@@ -1,6 +1,4 @@
-import React, { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { useTheme } from "@mui/material/styles";
+import { useState } from "react";
 import Chart from "@/components/Layout/Chart";
 import Header from "@/components/Layout/Header";
 import Styles from "./index.style";
@@ -10,12 +8,9 @@ import TopControls from "@/components/Layout/Controls/Top";
 import Sidebar from "@/components/Layout/Sidebar";
 import KeyboardEvents from "@/components/Settings/KeyboardEvents";
 import { ReactFlowProvider } from "@xyflow/react";
-import StateSaver from "@/components/Settings/StateSaver";
-import OpenProjectDialog from "@/components/Settings/OpenProjectDialog";
 
 const Main = () => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
 
   const [leftPanelExpanded, setLeftPanelExpanded] = useState(true);
   const [rightPanelExpanded, setRightPanelExpanded] = useState(true);

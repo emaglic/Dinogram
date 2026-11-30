@@ -1,4 +1,3 @@
-import React from "react";
 import { withJsonFormsControlProps } from "@jsonforms/react";
 import CustomHeader, {
   CustomHeaderProps,
@@ -14,11 +13,10 @@ interface UISchema {
   };
 }
 
-interface RendererProps {
-  uischema: UISchema;
-}
+type RendererProps = import("@jsonforms/core").ControlProps;
 
-const HeaderRenderer = ({ uischema }: RendererProps) => {
+const HeaderRenderer = ({ uischema: element }: RendererProps) => {
+  const uischema = element as UISchema;
   return (
     <CustomHeader
       label={uischema.label}
@@ -29,12 +27,6 @@ const HeaderRenderer = ({ uischema }: RendererProps) => {
   );
 };
 
-// JSON Forms requires a tester function to recognize this renderer
-const headerTester = (uischema: UISchema) => {
-  return uischema.type === "Header" ? 1 : -1;
-};
-
 // Wrap it so JSON Forms can inject props
-export default withJsonFormsControlProps(HeaderRenderer);
-
-export { headerTester };
+const ConnectedHeaderRenderer = withJsonFormsControlProps(HeaderRenderer);
+export default ConnectedHeaderRenderer;

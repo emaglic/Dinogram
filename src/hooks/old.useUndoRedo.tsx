@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
-const useUndoRedo = (initialValue, limit = 10) => {
+const useUndoRedo = <T,>(initialValue: T, limit = 10) => {
   const [history, setHistory] = useState([initialValue]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const inputRef = useRef(null);
 
-  const set = (value) => {
+  const set = (value: T) => {
     let newHistory = history.slice(0, currentIndex + 1);
     newHistory.push(value);
 
@@ -17,18 +17,18 @@ const useUndoRedo = (initialValue, limit = 10) => {
     setCurrentIndex(newHistory.length - 1);
   };
 
-  const undo = () => {
+  const undo = useCallback(() => {
     setCurrentIndex((currentIndex) => Math.max(currentIndex - 1, 0));
-  };
+  }, []);
 
-  const redo = () => {
+  const redo = useCallback(() => {
     setCurrentIndex((currentIndex) =>
       Math.min(currentIndex + 1, history.length - 1)
     );
-  };
+  }, [history.length]);
 
   useEffect(() => {
-    const handleKeyDown = (event) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (inputRef.current !== document.activeElement) {
         if (event.ctrlKey && event.key === "z") {
           event.preventDefault();

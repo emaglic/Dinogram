@@ -1,18 +1,15 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useEffect } from "react";
 import "./App.css";
 import CssBaseline from "@mui/material/CssBaseline";
 import "@fontsource/roboto/300.css";
 import "@fontsource/roboto/400.css";
 import "@fontsource/roboto/500.css";
 import "@fontsource/roboto/700.css";
-import Main from "./views/Main";
-import Demo from "./views/Demo";
-import { Provider, useSelector } from "react-redux";
-import { store } from "./state/store";
-import { createTheme, ThemeProvider } from "@mui/material/styles";
+import { useSelector } from "react-redux";
+import { ThemeProvider } from "@mui/material/styles";
 import { selectProject } from "./state/Project/projectSlice";
 import { useMediaQuery } from "@mui/material";
-import { getMuiThemeMode, setMuiThemeMode } from "./themeMode"; // Import global functions
+import { setMuiThemeMode } from "./themeMode"; // Import global functions
 import mainTheme from "./themes/main";
 import { HashRouter as Router, Route, Routes } from "react-router-dom";
 import CreateView from "@/views/Create";
@@ -30,7 +27,7 @@ function App() {
         },
       }), */
       mainTheme(mode, prefersDarkMode),
-    [mode]
+    [mode, prefersDarkMode]
   );
 
   useEffect(() => {

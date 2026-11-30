@@ -1,13 +1,8 @@
-import ColorPickerControl, {
-  colorPickerControlTester,
-} from "@/components/Form/ColorPickerControl";
-import CustomSelectControl, {
-  CustomSelectTester,
-} from "@/components/Form/CustomSelectControl";
-import CustomTextFieldControl, {
-  CustomTextFieldTester,
-} from "@/components/Form/CustomTextFieldControl";
-import HeaderRenderer, { headerTester } from "@/components/Form/HeaderRenderer";
+import ColorPickerControl from "@/components/Form/ColorPickerControl";
+import CustomSelectControl from "@/components/Form/CustomSelectControl";
+import CustomTextFieldControl from "@/components/Form/CustomTextFieldControl";
+import HeaderRenderer from "@/components/Form/HeaderRenderer";
+import { colorPickerControlTester, CustomSelectTester, CustomTextFieldTester, headerTester } from "./testers";
 import {
   materialRenderers,
   materialCells as _materialCells,

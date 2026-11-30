@@ -1,7 +1,7 @@
-import React from "react";
+import type { CanvasNodeProps } from '@/types/chart/nodes/props';
+import type factory from '@/base/nodes/shape';
 import { Box } from "@mui/material";
 import BaseNode from "@/components/Nodes/BaseNode";
-import { useTheme } from "@mui/material/styles";
 import Styles from "./index.styles";
 import ShapeSVG from "./ShapeSVG";
 import shapeMap from "@/map/shape-map";
@@ -10,9 +10,8 @@ import hexToRgba from "@/utils/hexToRgba";
 const minWidth = 25;
 const minHeight = 25;
 
-const ShapeNode = ({ id, selected, type, data }) => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+const ShapeNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<typeof factory>["data"]>) => {
+  const styles = Styles();
 
   return (
     <>

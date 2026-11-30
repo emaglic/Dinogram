@@ -1,7 +1,4 @@
-import { color } from "@mui/system";
-import { Theme } from "@mui/system/createTheme";
-
-const Styles = (theme: Theme) => ({
+const Styles = () => ({
   container: {
     position: "relative",
     display: "flex",

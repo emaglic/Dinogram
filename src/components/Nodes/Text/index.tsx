@@ -1,16 +1,15 @@
-import React from "react";
+import type { CanvasNodeProps } from '@/types/chart/nodes/props';
+import type factory from '@/base/nodes/text';
 import { Box, Typography } from "@mui/material";
 import BaseNode from "@/components/Nodes/BaseNode";
-import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import hexToRgba from "@/utils/hexToRgba";
 
 const minWidth = 10;
 const minHeight = 10;
 
-const TextNode = ({ id, selected, type, data }) => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+const TextNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<typeof factory>["data"]>) => {
+  const styles = Styles();
 
   const bgColor = data?.fill?.color;
   const bgOpacity =

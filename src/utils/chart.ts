@@ -1,4 +1,4 @@
-function isChartEmpty(obj) {
+function isChartEmpty(obj: unknown): boolean {
   if (obj === null || obj === undefined || obj === "") return true;
 
   if (Array.isArray(obj)) return obj.length === 0;

@@ -1,7 +1,5 @@
-import React from "react";
-import { AppBar, Toolbar, IconButton, Typography, Button } from "@mui/material";
-import MenuIcon from "@mui/icons-material/Menu";
-import { useDispatch, useSelector } from "react-redux";
+import { AppBar, Toolbar, Typography } from "@mui/material";
+import { useSelector } from "react-redux";
 import { selectProject } from "@/state/Project/projectSlice";
 import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import logo from "@/assets/logo.svg?react";
@@ -10,7 +8,7 @@ import Styles from "./index.style";
 
 const Header = () => {
   const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
   const project = useSelector(selectProject);
   return (
     <AppBar position="relative">

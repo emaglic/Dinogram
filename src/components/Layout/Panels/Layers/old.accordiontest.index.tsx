@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useTheme } from "@mui/material/styles";
 import {
   Accordion,
@@ -8,7 +8,7 @@ import {
   Typography,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import Styles from "./index.style";
+import Styles from "./old.accordiontest.index.style";
 import NodeLayersPanel from "./Nodes";
 import EdgeLayersPanel from "./Edges";
 

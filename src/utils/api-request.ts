@@ -1,7 +1,7 @@
 const apiRequest = async (
-  endpoint,
-  method,
-  body = null,
+  endpoint: string,
+  method: string,
+  body: unknown = null,
   endpointExtension = ""
 ) => {
   // Dynamically determine the base URL based on the current page's directory
@@ -34,8 +34,9 @@ const apiRequest = async (
 
     return { success: true, data };
   } catch (error) {
-    console.error("API Request Error:", error.message);
-    return { error: error.message || "Something went wrong" };
+    const message = error instanceof Error ? error.message : "Something went wrong";
+    console.error("API Request Error:", message);
+    return { error: message || "Something went wrong" };
   }
 };
 

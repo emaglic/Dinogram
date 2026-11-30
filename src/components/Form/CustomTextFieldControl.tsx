@@ -1,35 +1,9 @@
 import { withJsonFormsControlProps } from "@jsonforms/react";
-import ColorPicker from "@/components/Controls/ColorPicker";
-import {
-  rankWith,
-  or,
-  schemaTypeIs,
-  and,
-  not,
-  formatIs,
-  optionIs,
-  schemaMatches,
-} from "@jsonforms/core";
-import CustomTextField, {
-  CustomTextFieldProps,
-  UpdateType,
-} from "@/components/Form/CustomComponents/CustomTextField";
+import type { ControlElement, ControlProps } from "@jsonforms/core";
+import CustomTextField from "@/components/Form/CustomComponents/CustomTextField";
+import { UpdateType } from "./CustomComponents/updateType";
 
-interface Props {
-  data: any;
-  handleChange(path: string, value: string): void;
-  path: string;
-  schema: {
-    type: CustomTextFieldProps["type"];
-    options?: {
-      updateType?: CustomTextFieldProps["updateType"];
-    };
-  };
-  uischema: {
-    label?: string;
-    options?: CustomTextFieldProps["options"];
-  };
-}
+type Props = ControlProps;
 
 const CustomTextFieldControl = ({
   data,
@@ -37,27 +11,22 @@ const CustomTextFieldControl = ({
   path,
   uischema,
   schema,
-}: Props) => (
-  <CustomTextField
-    type={schema.type}
-    label={uischema.label}
-    value={data}
-    updateType={schema.options?.updateType || UpdateType.CHANGE}
-    options={uischema.options}
-    updateValue={(newValue: string) => handleChange(path, newValue)}
-  />
-);
+}: Props) => {
+  const schemaOptions = (schema as Props["schema"] & {
+    options?: { updateType?: UpdateType; defaultValue?: string | number };
+  }).options;
+  const label = (uischema as ControlElement).label;
+  return (
+    <CustomTextField
+      type={schema.type === "number" || schema.type === "integer" ? schema.type : "text"}
+      label={typeof label === "string" ? label : undefined}
+      value={data}
+      updateType={schemaOptions?.updateType || UpdateType.CHANGE}
+      options={uischema.options}
+      updateValue={(newValue) => handleChange(path, newValue)}
+    />
+  );
+};
 
-export default withJsonFormsControlProps(CustomTextFieldControl);
-
-const hasEnum = schemaMatches(
-  (schema) => schema.enum !== undefined && Array.isArray(schema.enum)
-);
-
-export const CustomTextFieldTester = rankWith(
-  3, //increase rank as needed
-  and(
-    or(schemaTypeIs("string"), schemaTypeIs("number")), // Matches string or number types
-    not(hasEnum) // Ensures format is NOT "select"
-  )
-);
+const ConnectedCustomTextFieldControl = withJsonFormsControlProps(CustomTextFieldControl);
+export default ConnectedCustomTextFieldControl;

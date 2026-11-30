@@ -1,14 +1,20 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Box, Tab, Tabs, Tooltip } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 
-const AutoTabs = ({ tabs, iconOnly, defaultTab }) => {
+interface AutoTabsProps {
+  tabs: { label: string; icon?: React.ElementType; component: React.ReactNode }[];
+  iconOnly?: boolean;
+  defaultTab?: number;
+}
+
+const AutoTabs = ({ tabs, iconOnly, defaultTab }: AutoTabsProps) => {
   const theme = useTheme();
   const styles = Styles(theme);
   const [tabSelected, setTabSelected] = useState(defaultTab || 0);
 
-  const handleChange = (event, newValue) => {
+  const handleChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabSelected(newValue);
   };
 

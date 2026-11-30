@@ -1,5 +1,4 @@
-import React, { useEffect } from "react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector } from "react-redux";
 import { useLSSaveManifest, useLSSaveProject } from "@/hooks/LocalStorage/save";
 import { selectManifest } from "@/state/Manifest/manifestSlice";
 import { selectProject } from "@/state/Project/projectSlice";

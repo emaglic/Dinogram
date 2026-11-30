@@ -1,20 +1,16 @@
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 
-export const useLSLoadJSON = (key, initialValue) => {
-  const [values, setValues] = useState(initialValue);
-
-  useEffect(() => {
-    if (!key) return;
-    const currentValue = localStorage.getItem(key);
-    if (currentValue) {
-      setValues(JSON.parse(currentValue));
-    }
-  }, [key]);
-
-  return [key, values];
+export const loadLSJSON = <T,>(key: string, initialValue: T): T => {
+  const value = key ? localStorage.getItem(key) : null;
+  return value ? JSON.parse(value) : initialValue;
 };
 
-export const loadLSJSON = (key, initialValue) => {
-  const value = localStorage.getItem(key);
-  return value ? JSON.parse(value) : initialValue;
+export const useLSLoadJSON = <T,>(key: string, initialValue: T): readonly [string, T] => {
+  const [loaded, setLoaded] = useState(() => ({ key, value: loadLSJSON(key, initialValue) }));
+  if (loaded.key !== key) {
+    const next = { key, value: loadLSJSON(key, initialValue) };
+    setLoaded(next);
+    return [key, next.value];
+  }
+  return [key, loaded.value];
 };

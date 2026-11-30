@@ -5,6 +5,7 @@ export interface ChartEdge {
   source: string;
   target: string;
   selected: boolean;
+  type?: string;
   data: {
     label: string;
     iconKey: string;

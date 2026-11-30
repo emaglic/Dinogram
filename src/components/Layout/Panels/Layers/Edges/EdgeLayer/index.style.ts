@@ -1,7 +1,7 @@
 import { Theme } from "@mui/system/createTheme";
 
 const Styles = (theme: Theme) => ({
-  container: (node) => ({
+  container: (node: { selected?: boolean }) => ({
     display: "flex",
     width: "100%",
     flexDirection: "row",

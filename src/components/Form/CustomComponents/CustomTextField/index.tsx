@@ -1,19 +1,14 @@
 import {
-  Box,
-  Input,
-  InputAdornment,
+  Box, InputAdornment,
   InputLabel,
   OutlinedInput,
-  Typography,
+  Typography
 } from "@mui/material";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import shapeMap from "@/map/shape-map";
 import useDebounce from "@/hooks/useDebounce";
 
-export enum UpdateType {
-  BLUR = "onBlur",
-  CHANGE = "onChange",
-}
+import { UpdateType } from "../updateType";
 
 type InputAdornmentType =
   | {
@@ -23,8 +18,8 @@ type InputAdornmentType =
   | undefined;
 
 export interface CustomTextFieldProps {
-  value: string;
-  updateValue: <T>(value: T) => void;
+  value: string | number;
+  updateValue: (value: string | number) => void;
   label?: string;
   placeholder?: string;
   type: "text" | "number" | "integer";
@@ -44,7 +39,7 @@ const getInputAdornment = (
 ) => {
   if (!adornmentProps) return undefined;
   const { type, value } = adornmentProps;
-  let Content = undefined;
+  let Content: React.ReactNode;
   if (type === "icon") {
     const Icon = shapeMap[value].icon;
     Content = <Icon />;
@@ -62,7 +57,6 @@ const CustomTextField = ({
   updateValue,
   type,
   options,
-  updateType = UpdateType.CHANGE,
 }: CustomTextFieldProps) => {
   const [inputValue, setInputValue] = useState(value);
   const debounceValue = useDebounce(inputValue);
@@ -70,24 +64,23 @@ const CustomTextField = ({
   const endAdornment = getInputAdornment(options?.endAdornment, "end");
   const [isFocused, setIsFocused] = useState(false);
 
-  let componentType =
+  const componentType =
     type === "number" || type === "integer" ? "number" : "text";
 
-  useEffect(() => {
-    if (!isFocused) {
-      setInputValue(value);
-    }
-  }, [value, isFocused]);
+  if (!isFocused && !Object.is(inputValue, value)) {
+    setInputValue(value);
+  }
 
-  const handleUpdateValue = (newValue) => {
-    updateValue(componentType === "number" ? parseFloat(newValue) : newValue);
+  const handleUpdateValue = (newValue: string | number) => {
+    updateValue(componentType === "number" ? parseFloat(String(newValue)) : newValue);
   };
 
   useEffect(() => {
-    if (isFocused) {
-      handleUpdateValue(debounceValue);
+    const nextValue = componentType === "number" ? parseFloat(String(debounceValue)) : debounceValue;
+    if (isFocused && !Object.is(nextValue, value) && Object.is(debounceValue, inputValue)) {
+      updateValue(nextValue);
     }
-  }, [debounceValue]);
+  }, [debounceValue, inputValue, value, isFocused, updateValue, componentType]);
 
   return (
     <Box

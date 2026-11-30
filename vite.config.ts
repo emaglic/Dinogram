@@ -12,8 +12,8 @@ export default defineConfig({
   base: "./",
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "src"),
-      "@PUBLIC": path.resolve(__dirname, "public"),
+      "@": path.resolve(import.meta.dirname, "src"),
+      "@PUBLIC": path.resolve(import.meta.dirname, "public"),
     },
   },
 });

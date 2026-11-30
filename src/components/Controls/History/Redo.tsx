@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch } from "react-redux";
 import { useTheme } from "@mui/material/styles";
 import RedoIcon from "@mui/icons-material/Redo";

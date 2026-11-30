@@ -1,4 +1,3 @@
-import { ChromePicker } from "react-color";
 import { HexColorPicker } from "react-colorful";
 import React, { useState, useEffect } from "react";
 import {
@@ -13,6 +12,7 @@ import Styles from "./index.style";
 import useDebounce from "@/hooks/useDebounce"; // Import debounce hook
 
 interface Props {
+  label?: string;
   value: string;
   updateValue: (value: string) => void;
 }
@@ -45,19 +45,16 @@ const ColorPicker = ({ label, value, updateValue }: Props) => {
     setColor(newColor);
   };
 
-  // Sync with Redux state when input is NOT focused
-  useEffect(() => {
-    if (!isFocused) {
-      setColor(value);
-    }
-  }, [value, isFocused]);
+  if (!isFocused && color !== value) {
+    setColor(value);
+  }
 
   // Use the debounced value before updating Redux to avoid missing characters
   useEffect(() => {
-    if (isFocused) {
+    if (isFocused && color !== value && debouncedColor === color) {
       updateValue(debouncedColor);
     }
-  }, [debouncedColor]);
+  }, [debouncedColor, color, value, isFocused, updateValue]);
 
   return (
     <Box onFocus={() => setIsFocused(true)} onBlur={() => setIsFocused(false)}>

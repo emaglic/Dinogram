@@ -1,9 +1,6 @@
-import { v4 as uuidv4 } from "uuid";
 import getBaseNode from "./baseNode";
 import { getDefaultThemeModeColor } from "../utils";
 import { ChartNode } from "@/types/chart/nodes";
-import { ShapeNodeData } from "@/types/chart/nodes/shape";
-import shapeMap from "@/map/shape-map";
 
 const getNewTextNode = (nodes: ChartNode[]) => {
   const baseNode = getBaseNode(nodes);
@@ -22,8 +19,8 @@ const getNewTextNode = (nodes: ChartNode[]) => {
       iconKey: "text",
       text: {
         value: `Text Content [${nodes.length}]`,
-        align: "left",
-        size: "h1",
+        align: "left" as const,
+        size: "h1" as const,
         color: getDefaultThemeModeColor(),
         opacity: 100,
       },

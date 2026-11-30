@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import AlignVerticalCenterIcon from "@mui/icons-material/AlignVerticalCenter";
 import { useTheme } from "@mui/material/styles";
@@ -6,9 +5,8 @@ import Styles from "../index.style";
 
 import { Box, Tooltip, TooltipProps } from "@mui/material";
 import {
-  selectChart,
   selectSelectedNodes,
-  updateNodes,
+  updateNodes
 } from "@/state/Chart/chartSlice";
 
 interface Props {

@@ -4,34 +4,25 @@ import {
   getBezierPath,
   getSimpleBezierPath,
   getSmoothStepPath,
-  getStraightPath,
-  useReactFlow,
+  getStraightPath
 } from "@xyflow/react";
 import { useTheme } from "@mui/material/styles";
-import { IconButton } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
 
 // ["Straight", "Bezier", "Simple Bezier", "Smooth Step"],
 
-interface Props extends EdgeProps {
-  pathMethod:
-    | typeof getBezierPath
-    | typeof getSimpleBezierPath
-    | typeof getSmoothStepPath
-    | typeof getStraightPath;
-}
+type Props = EdgeProps & { data: import("@/types/chart/edges").ChartEdge["data"] };
 
-const getPathMethod = (type) => {
+const getPathMethod = (type: string) => {
   const path = {
     bezier: getBezierPath,
     simpleBezier: getSimpleBezierPath,
     smoothStep: getSmoothStepPath,
     straight: getStraightPath,
   };
-  return path[type];
+  return path[type as keyof typeof path];
 };
 
-const CustomEdge = (props) => {
+const CustomEdge = (props: Props) => {
   const theme = useTheme();
 
   const pathMethod = getPathMethod(props.data.pathType);
@@ -42,8 +33,6 @@ const CustomEdge = (props) => {
     sourceY,
     targetX,
     targetY,
-    sourcePosition,
-    targetPosition,
     style = {},
     markerEnd,
     data,

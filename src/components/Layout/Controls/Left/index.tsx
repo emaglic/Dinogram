@@ -1,14 +1,9 @@
-import { Box, IconButton, Tooltip } from "@mui/material";
-import React from "react";
+import { Box } from "@mui/material";
 import nodeTypes from "@/base/nodes";
-import { useSelector, useDispatch } from "react-redux";
-import { createNode } from "@/state/Chart/chartSlice";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
-import { RootState } from "@/state/store";
 import BasicNodeGenerator from "./BasicGenerator";
 import ShapePicker from "@/components/Nodes/Shape/ShapePicker";
-import MovieIcon from "@mui/icons-material/Movie";
 
 const FloatingControlBar = () => {
   const theme = useTheme();

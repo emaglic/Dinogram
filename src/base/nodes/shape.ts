@@ -1,10 +1,8 @@
-import { v4 as uuidv4 } from "uuid";
 import getBaseNode from "./baseNode";
 import { getDefaultThemeModeColor } from "../utils";
 import { ChartNode } from "@/types/chart/nodes";
-import { ShapeNodeData } from "@/types/chart/nodes/shape";
 
-const getNewShapeNode = (nodes: ChartNode[], shape: ShapeNodeData) => {
+const getNewShapeNode = (nodes: ChartNode[], shape: { key: string; label: string }) => {
   const baseNode = getBaseNode(nodes);
 
   return {

@@ -1,5 +1,4 @@
-import React from "react";
-import { Box, Tabs } from "@mui/material";
+import { Box } from "@mui/material";
 import LayersPanel from "../Panels/Layers";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
@@ -30,7 +29,7 @@ const Sidebar = ({ defaultTab }: Props) => {
   ];
 
   return (
-    <Box sx={styles.container}>
+    <Box sx={styles.container("left", true)}>
       <AutoTabs iconOnly={true} tabs={tabs} defaultTab={defaultTab} />
     </Box>
   );

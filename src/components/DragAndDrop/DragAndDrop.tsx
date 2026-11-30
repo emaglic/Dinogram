@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   closestCorners,
   DndContext,
@@ -15,19 +15,26 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { Box } from "@mui/material";
+import type { DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
+import type { ReactNode } from "react";
 
-const getLayerPosition = (items, id) =>
+const getLayerPosition = <T extends { id: UniqueIdentifier },>(items: T[], id: UniqueIdentifier) =>
   items.findIndex((item) => item.id === id);
 
-const DragAndDrop = ({
+const DragAndDrop = <T extends { id: UniqueIdentifier },>({
   children,
   items,
   handleDragEnd,
   hoistDraggingState,
+}: {
+  children: ReactNode;
+  items: T[];
+  handleDragEnd: (items: T[], event: DragEndEvent) => void;
+  hoistDraggingState: (isDragging: boolean) => void;
 }) => {
   const [isDragging, setIsDragging] = useState(false);
 
-  const internalHandleDragEnd = (evt) => {
+  const internalHandleDragEnd = (evt: DragEndEvent) => {
     const { active, over } = evt;
     setIsDragging(false);
     if (!active?.id || !over?.id) return;
@@ -52,7 +59,7 @@ const DragAndDrop = ({
 
   useEffect(() => {
     hoistDraggingState(isDragging);
-  }, [isDragging]);
+  }, [isDragging, hoistDraggingState]);
 
   return (
     <Box

@@ -6,7 +6,7 @@ type Payload = ChartNode | ChartNode[] | ChartEdge | ChartEdge[];
 const getToDuplicate = (
   nodes: ChartNode[],
   edges: ChartEdge[],
-  payload: Payload
+  payload: Payload | null
 ) => {
   let wrappedPayload = null;
   if (payload) {
@@ -15,10 +15,10 @@ const getToDuplicate = (
   }
 
   const payloadNodes = wrappedPayload
-    ? wrappedPayload.filter((item) => item.data.type === "node")
+    ? wrappedPayload.filter((item): item is ChartNode => item.data.type === "node")
     : [];
   const payloadEdges = wrappedPayload
-    ? wrappedPayload.filter((item) => item.data.type === "edge")
+    ? wrappedPayload.filter((item): item is ChartEdge => item.data.type === "edge")
     : [];
 
   const newNodes = [...nodes, ...payloadNodes];
@@ -31,7 +31,7 @@ const getToDuplicate = (
     ...new Map(newEdges.map((item) => [item.id, item])).values(),
   ];
 
-  const ret = [dedupedNodes, dedupedEdges];
+  const ret: [ChartNode[], ChartEdge[]] = [dedupedNodes, dedupedEdges];
 
   console.log("getToDuplicate", ret);
 

@@ -1,0 +1,34 @@
+.rich-text-frame { min-height: 100%; color: #000; background: #fff; font: 13px/1.42 Helvetica, Arial, sans-serif; }
+.rich-text-document { min-height: 100%; box-sizing: border-box; padding: 12px 15px; outline: none; white-space: pre-wrap; overflow-wrap: break-word; }
+.rich-text-frame:not(.is-editing) .rich-text-document { pointer-events: none; cursor: move; border-top: 1px solid #ccc; }
+.rich-text-document p, .rich-text-document h1, .rich-text-document h2, .rich-text-document h3,
+.rich-text-document h4, .rich-text-document h5, .rich-text-document h6 { margin: 0; }
+.rich-text-document h1 { font-size: 2em; }
+.rich-text-document h2 { font-size: 1.5em; }
+.rich-text-document h3 { font-size: 1.17em; }
+.rich-text-document ul, .rich-text-document ol { margin: 0; padding-left: 1.5em; }
+.rich-text-document img { max-width: 100%; height: auto; }
+.rich-text-document blockquote { border-left: 4px solid #ccc; margin: 5px 0; padding-left: 16px; }
+.rich-text-document pre { white-space: pre-wrap; background: #23241f; color: #f8f8f2; padding: 5px 10px; border-radius: 3px; }
+.rich-text-document .ql-align-center { text-align: center; }
+.rich-text-document .ql-align-right { text-align: right; }
+.rich-text-document .ql-align-justify { text-align: justify; }
+.rich-text-document .ql-direction-rtl { direction: rtl; }
+.rich-text-document .ql-font-serif { font-family: Georgia, "Times New Roman", serif; }
+.rich-text-document .ql-font-monospace { font-family: Monaco, "Courier New", monospace; }
+.rich-text-document .ql-size-small { font-size: .75em; }
+.rich-text-document .ql-size-large { font-size: 1.5em; }
+.rich-text-document .ql-size-huge { font-size: 2.5em; }
+.rich-text-document .ql-indent-1 { padding-left: 3em; }
+.rich-text-document .ql-indent-2 { padding-left: 6em; }
+.rich-text-document .ql-indent-3 { padding-left: 9em; }
+.rich-text-document .ql-indent-4 { padding-left: 12em; }
+.rich-text-document .ql-indent-5 { padding-left: 15em; }
+.rich-text-document .ql-indent-6 { padding-left: 18em; }
+.rich-text-document .ql-indent-7 { padding-left: 21em; }
+.rich-text-document .ql-indent-8 { padding-left: 24em; }
+.rich-text-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; border: 1px solid #ccc; padding: 8px; background: #fff; }
+.rich-text-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border: 0; background: transparent; color: #444; cursor: pointer; }
+.rich-text-toolbar select { font: inherit; max-width: 110px; border: 0; background: #fff; color: #444; }
+.rich-text-toolbar button:hover, .rich-text-toolbar button[aria-pressed="true"] { color: #06c; }
+.rich-text-toolbar button:focus-visible, .rich-text-toolbar select:focus-visible { outline: 2px solid #06c; outline-offset: 1px; }

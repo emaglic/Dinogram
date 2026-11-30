@@ -1,5 +1,5 @@
 import { onSelectNode } from "@/state/Chart/chartSlice";
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
 import { ChartNode } from "@/types/chart/nodes";
@@ -19,7 +19,7 @@ const useContextMenu = () => {
   const [position, setPosition] = useState<Position | null>(null);
   const [payload, setPayload] = useState<Payload | null>(null);
 
-  const handleOpen = (evt: MouseEvent, _payload?: Payload) => {
+  const handleOpen = (evt: Pick<MouseEvent, "clientX" | "clientY">, _payload?: Payload) => {
     // evt.preventDefault();
 
     if (_payload && !_payload.selected) {
@@ -53,7 +53,7 @@ const useContextMenu = () => {
     setPosition(null);
   };
 
-  return [handleOpen, handleClose, position, payload];
+  return [handleOpen, handleClose, position, payload] as const;
 };
 
 export default useContextMenu;

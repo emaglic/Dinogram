@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useRef, MouseEvent, useMemo } from "react";
+import { useState, useRef, MouseEvent, useMemo } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { Box } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import { selectNodes, updateNodeOrder } from "@/state/Chart/chartSlice";
 import NodeLayer from "@/components/Layout/Panels/Layers/Nodes/NodeLayer";
@@ -9,11 +8,10 @@ import { DragAndDrop, DragAndDropItem } from "@/components/DragAndDrop";
 import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
 import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
+import type { DragEndEvent } from "@dnd-kit/core";
 import { ChartNode } from "@/types/chart/nodes";
 
-const getParentId = (node: ChartNode) => (node as any).parentId as
-  | string
-  | undefined;
+const getParentId = (node: ChartNode) => node.parentId;
 
 const isGroupNode = (node: ChartNode) => node.type === "group";
 
@@ -92,12 +90,10 @@ const withParent = (
   const canvasPosition = getCanvasPosition(node, nodeById);
 
   if (!parentId) {
-    const {
-      parentId: _parentId,
-      extent: _extent,
-      expandParent: _expandParent,
-      ...topLevelNode
-    } = node as any;
+    const topLevelNode = { ...node };
+    delete topLevelNode.parentId;
+    delete topLevelNode.extent;
+    delete topLevelNode.expandParent;
 
     return {
       ...topLevelNode,
@@ -134,11 +130,10 @@ const getActiveBeforeOver = (
 
 const LayersPanel = () => {
   const keyboardKeys = useSelector(selectKeyboardKeys);
-  const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
   const dispatch = useDispatch();
   const nodes = useSelector(selectNodes);
-  const [localNodes, setLocalNodes] = useState([...nodes]);
+  const localNodes = nodes;
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -182,7 +177,7 @@ const LayersPanel = () => {
     [childrenByParent, expandedGroupIds, topLevelLayerNodes]
   );
 
-  const handleDragEnd = (movedItems: ChartNode[], evt?: any) => {
+  const handleDragEnd = (movedItems: ChartNode[], evt?: DragEndEvent) => {
     const activeId = evt?.active?.id as string | undefined;
     const overId = evt?.over?.id as string | undefined;
 
@@ -304,9 +299,6 @@ const LayersPanel = () => {
       });
     };
 
-  useEffect(() => {
-    setLocalNodes([...nodes]);
-  }, [nodes]);
 
   return (
     <>

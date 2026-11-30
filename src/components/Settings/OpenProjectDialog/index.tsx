@@ -50,7 +50,7 @@ const OpenProjectDialog = () => {
   };
 
   const handleLoadProject = (projectId: string) => {
-    const project = loadLSJSON(projectId, null);
+    const project = loadLSJSON<(import("@/state/Project/projectSlice").ProjectState & { chart: import("@/state/Chart/chartSlice").ChartState }) | null>(projectId, null);
     setDialogOpen(false);
     if (!project) return;
     const { chart, ...projectProps } = project;

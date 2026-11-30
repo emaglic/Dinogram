@@ -1,30 +1,20 @@
 import { withJsonFormsControlProps } from "@jsonforms/react";
 import ColorPicker from "@/components/Controls/ColorPicker";
-import { or, rankWith, scopeEndsWith } from "@jsonforms/core";
 
-interface RatingControlProps {
-  data: any;
-  handleChange(path: string, value: string): void;
-  path: string;
-}
+type RatingControlProps = import("@jsonforms/core").ControlProps;
 
 const ColorPickerControl = ({
   data,
   handleChange,
   path,
-  schema,
   uischema,
 }: RatingControlProps) => (
   <ColorPicker
     value={data}
-    label={uischema.label}
+    label={typeof (uischema as import("@jsonforms/core").ControlElement).label === "string" ? (uischema as import("@jsonforms/core").ControlElement).label as string : undefined}
     updateValue={(newValue: string) => handleChange(path, newValue)}
   />
 );
 
-export default withJsonFormsControlProps(ColorPickerControl);
-
-export const colorPickerControlTester = rankWith(
-  3, //increase rank as needed
-  or(scopeEndsWith("color"), scopeEndsWith("backgroundColor"))
-);
+const ConnectedColorPickerControl = withJsonFormsControlProps(ColorPickerControl);
+export default ConnectedColorPickerControl;

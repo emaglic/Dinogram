@@ -1,18 +1,11 @@
-import React, { forwardRef, useRef } from "react";
-import Divider from "@mui/material/Divider";
-import Paper from "@mui/material/Paper";
 import MenuList from "@mui/material/MenuList";
 import MenuItem from "@mui/material/MenuItem";
 import ListItemText from "@mui/material/ListItemText";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import DeleteIcon from "@mui/icons-material/Delete";
-import Typography from "@mui/material/Typography";
-import ContentCut from "@mui/icons-material/ContentCut";
 import ControlPointDuplicateIcon from "@mui/icons-material/ControlPointDuplicate";
 import ContentCopy from "@mui/icons-material/ContentCopy";
 import ContentPaste from "@mui/icons-material/ContentPaste";
-import FileCopyIcon from "@mui/icons-material/FileCopy";
-import Cloud from "@mui/icons-material/Cloud";
 import GroupWorkIcon from "@mui/icons-material/GroupWork";
 import CallSplitIcon from "@mui/icons-material/CallSplit";
 import { Menu } from "@mui/material";
@@ -33,7 +26,11 @@ import {
 import { useDispatch, useSelector } from "react-redux";
 import { selectClipboard, setClipboard } from "@/state/Settings/settingsSlice";
 
-const ContextMenu = ({ position, handleClose, payload }) => {
+const ContextMenu = ({ position, handleClose, payload }: {
+  position: { top: number; left: number } | null;
+  handleClose: () => void;
+  payload: import('@/types/chart/nodes').ChartNode | import('@/types/chart/edges').ChartEdge | null;
+}) => {
   const dispatch = useDispatch();
   const nodes = useSelector(selectSelectedNodes);
   const edges = useSelector(selectSelectedEdges);
@@ -55,7 +52,7 @@ const ContextMenu = ({ position, handleClose, payload }) => {
   };
 
   const handlePaste = () => {
-    if (!clipboard.nodes.length) return;
+    if (!clipboard.nodes.length || !position) return;
     const flowPosition = reactFlow.screenToFlowPosition({
       x: position.left,
       y: position.top,

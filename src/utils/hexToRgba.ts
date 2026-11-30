@@ -1,4 +1,4 @@
-const hexToRgba = (hex, alpha = 1) => {
+const hexToRgba = (hex: string, alpha = 1) => {
   // Remove "#" if present
   hex = hex.replace(/^#/, "");
 

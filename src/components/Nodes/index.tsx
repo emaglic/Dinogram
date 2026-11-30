@@ -17,15 +17,3 @@ export const VideoNode = Video;
 export const CodeNode = Code;
 export const DrawingNode = Drawing;
 export const GroupNode = Group;
-
-export const nodeTypes = {
-  web: WebNode,
-  richText: RichTextNode,
-  shape: ShapeNode,
-  text: TextNode,
-  image: ImageNode,
-  video: VideoNode,
-  code: CodeNode,
-  drawing: DrawingNode,
-  group: GroupNode,
-};

@@ -1,77 +1,30 @@
 import {
-  Box,
-  Input,
-  InputAdornment,
-  InputLabel,
-  ListItemIcon,
-  Menu,
-  MenuItem,
-  OutlinedInput,
-  Select,
-  Typography,
+  Box, InputLabel,
+  ListItemIcon, MenuItem, Select
 } from "@mui/material";
-import React, { useEffect, useState } from "react";
-import shapeMap from "@/map/shape-map";
-import useDebounce from "@/hooks/useDebounce";
 
-export enum UpdateType {
-  BLUR = "onBlur",
-  CHANGE = "onChange",
-}
-
-type InputAdornmentType =
-  | {
-      type: "text" | "icon";
-      value: string;
-    }
-  | undefined;
+import { UpdateType } from "../updateType";
 
 export interface CustomTextFieldProps {
-  value: string;
-  updateValue: <T>(value: T) => void;
+  value: string | number;
+  updateValue: (value: string | number) => void;
   label?: string;
-  placeholder?: string;
-  type: "text" | "number" | "integer";
-  updateType: UpdateType;
-  options?: {
-    startAdornment?: InputAdornmentType;
-    endAdornment?: InputAdornmentType;
-    placeholder?: string;
-    margin?: string;
-  };
+  type?: "text" | "number" | "integer";
+  updateType?: UpdateType;
+  uiSchemaOptions?: { margin?: string };
+  schemaOptions?: { defaultValue?: string | number };
+  selectOptions: { value: string | number; label: string; startIcon?: React.ElementType; endIcon?: React.ElementType }[];
 }
 
 const CustomTextField = ({
   label,
   value,
   updateValue,
-  type,
   selectOptions,
   uiSchemaOptions,
   schemaOptions,
-  updateType = UpdateType.CHANGE,
 }: CustomTextFieldProps) => {
-  const [inputValue, setInputValue] = useState(
-    value || schemaOptions?.defaultValue || ""
-  );
-  const debounceValue = useDebounce(inputValue);
-  const [isFocused, setIsFocused] = useState(false);
-
-  useEffect(() => {
-    if (!isFocused) {
-      setInputValue(value);
-    }
-  }, [value, isFocused]);
-
-  const handleUpdateValue = (newValue) => {
-    updateValue(newValue);
-  };
-
-  useEffect(() => {
-    if (isFocused) {
-      handleUpdateValue(debounceValue);
-    }
-  }, [debounceValue]);
+  const inputValue = value ?? schemaOptions?.defaultValue ?? "";
 
   return (
     <Box
@@ -79,8 +32,6 @@ const CustomTextField = ({
         width: "100%",
         margin: uiSchemaOptions?.margin || "0 0 0.5rem 0",
       }}
-      onFocus={() => setIsFocused(true)}
-      onBlur={() => setIsFocused(false)}
     >
       <InputLabel htmlFor="custom-text-field" sx={{ fontSize: "0.875rem" }}>
         {label}
@@ -100,7 +51,7 @@ const CustomTextField = ({
           },
         }}
         onChange={(evt) => {
-          setInputValue(evt.target.value);
+          updateValue(evt.target.value);
         }}
       >
         {selectOptions.map((opt) => (
@@ -125,22 +76,6 @@ const CustomTextField = ({
         ))}
       </Select>
 
-      {/* <OutlinedInput
-          id="custom-text-field"
-          fullWidth
-          size="small"
-          value={inputValue}
-          startAdornment={startAdornment}
-          endAdornment={endAdornment}
-          type={componentType}
-          onBlur={(evt) => {
-            handleUpdateValue(evt.target.value);
-          }}
-          onChange={(evt) => {
-            setInputValue(evt.target.value);
-          }}
-          placeholder={options?.placeholder || ""}
-        /> */}
     </Box>
   );
 };

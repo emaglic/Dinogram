@@ -1,5 +1,5 @@
 import { BaseNodeData, Node } from "./base";
 
-interface RichTextNodeData extends BaseNodeData {}
+type RichTextNodeData = BaseNodeData;
 
 export type RichTextNode = Node<RichTextNodeData>;

@@ -1,4 +1,3 @@
-import { getMuiThemeMode } from "@/themeMode";
 import { ChartNode } from "@/types/chart/nodes";
 import { v4 as uuidv4 } from "uuid";
 
@@ -9,7 +8,7 @@ const getBaseNode = (nodes: ChartNode[]) => {
     data: {
       zIndex: nodes.length,
       showBaseNodeHeader: false,
-      type: "node",
+      type: "node" as const,
       visible: true,
       locked: false,
       baseNodeComponent: {

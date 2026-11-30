@@ -1,6 +1,5 @@
 import { ChartNode } from "@/types/chart/nodes";
 import getBaseNode from "./baseNode";
-import shapeMap from "@/map/shape-map";
 
 const getNewRichTextNode = (nodes: ChartNode[]) => {
   const baseNode = getBaseNode(nodes);

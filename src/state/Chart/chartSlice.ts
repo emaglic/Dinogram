@@ -1,24 +1,22 @@
 import {
-  createAsyncThunk,
   createSelector,
   createSlice,
-  PayloadAction,
+  PayloadAction
 } from "@reduxjs/toolkit";
 import { ChartNode } from "@/types/chart/nodes";
 import { ChartEdge } from "@/types/chart/edges";
 import { RootState } from "@/state/store";
 import { addEdge, applyNodeChanges, applyEdgeChanges } from "@xyflow/react";
 import getNewChart from "@/base/chart";
-import { create, isEqual } from "lodash";
+import { isEqual } from "lodash";
 import getBaseEdge from "@/base/edges/baseEdge";
 import { v4 as uuidv4 } from "uuid";
 import {
   handleDragLockAxis,
-  handleUpdateDimensions,
-  handleDimensionsLockAxis,
+  handleUpdateDimensions
 } from "@/state/Chart/utils";
 
-interface ChartState {
+export interface ChartState {
   nodes: ChartNode[];
   edges: ChartEdge[];
   timestamp: number;
@@ -114,7 +112,7 @@ const pushToHistory = (
 };
 
 const getEditorDataPatch = (node: ChartNode) => {
-  const nodeWithEditorData = node as any;
+  const nodeWithEditorData = node;
 
   if (
     nodeWithEditorData.type === "richText" &&
@@ -225,11 +223,11 @@ const hasNodeGeometryChanged = (before: ChartNode, after: ChartNode) =>
   before.position.y !== after.position.y ||
   before.width !== after.width ||
   before.height !== after.height ||
-  (before as any).data?.rotation !== (after as any).data?.rotation;
+  before.data?.rotation !== after.data?.rotation;
 
 const stripNodeLiveOnlyFields = (node: ChartNode) => {
-  const strippedNode = { ...(node as any) };
-  const data = { ...strippedNode.data };
+  const strippedNode: Partial<ChartNode> & { positionAbsolute?: unknown } = { ...node };
+  const data: Partial<ChartNode["data"]> = { ...strippedNode.data };
 
   delete strippedNode.position;
   delete strippedNode.width;
@@ -304,15 +302,15 @@ const isGroupNode = (node: ChartNode) => node.type === "group";
 const isGroupableNode = (node: ChartNode) =>
   node.selected &&
   !isGroupNode(node) &&
-  !(node as any).parentId &&
+  !node.parentId &&
   node.data.visible &&
   !node.data.locked;
 
 const getNodeWidth = (node: ChartNode) =>
-  node.width ?? (node as any).measured?.width ?? 0;
+  node.width ?? node.measured?.width ?? 0;
 
 const getNodeHeight = (node: ChartNode) =>
-  node.height ?? (node as any).measured?.height ?? 0;
+  node.height ?? node.measured?.height ?? 0;
 
 const createGroupNode = (
   nodes: ChartNode[],
@@ -352,7 +350,7 @@ const includeGroupedChildIds = (
     changed = false;
 
     nodes.forEach((node) => {
-      const parentId = (node as any).parentId;
+      const parentId = node.parentId;
       if (parentId && ids.has(parentId) && !ids.has(node.id)) {
         ids.add(node.id);
         changed = true;
@@ -542,13 +540,13 @@ const chartSlice = createSlice({
   reducers: {
     // Node Reducers
     // ===============================================
-    onNodesChange: (state, action) => {
+    onNodesChange: (state, action: import("@reduxjs/toolkit").PayloadAction<[import("@xyflow/react").NodeChange<ChartNode>[], "x" | "y" | null]>) => {
       const [payload, dragLockAxis] = action.payload;
 
       let currentNodes = state.present.nodes;
 
       const updatedPayload = payload.map((p) => {
-        let returnValue = handleDragLockAxis(p, currentNodes, dragLockAxis);
+        const returnValue = handleDragLockAxis(p, currentNodes, dragLockAxis);
         // NEED TO FIX THIS
         /* returnValue = handleDimensionsLockAxis(
           returnValue,
@@ -1037,19 +1035,17 @@ const chartSlice = createSlice({
           return [];
         }
 
-        const parentId = (node as any).parentId;
+        const parentId = node.parentId;
         const groupNode = parentId ? groupById.get(parentId) : null;
 
         if (!groupNode) {
           return [{ ...node, selected: false }];
         }
 
-        const {
-          parentId: _parentId,
-          extent: _extent,
-          expandParent: _expandParent,
-          ...ungroupedNode
-        } = node as any;
+        const ungroupedNode = { ...node };
+        delete ungroupedNode.parentId;
+        delete ungroupedNode.extent;
+        delete ungroupedNode.expandParent;
 
         return [
           {
@@ -1405,7 +1401,7 @@ export const selectCanGroupSelectedNodes = createSelector(
     nodes.every(
       (node) =>
         node.type !== "group" &&
-        !(node as any).parentId &&
+        !node.parentId &&
         node.data.visible &&
         !node.data.locked
     )

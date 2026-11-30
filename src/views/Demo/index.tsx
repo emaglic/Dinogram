@@ -1,6 +1,5 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import Styles from "./index.style";
 import Main from "@/components/Layout/Main";
 import { useSearchParams } from "react-router-dom";
 import { useDispatch } from "react-redux";
@@ -13,26 +12,29 @@ const DemoView = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const handleLoadProject = async (projectId: string) => {
-    const project = await apiRequest(projectId, "GET", null, ".json");
-    if (project.success && project.data) {
-      const { chart, ...projectProps } = project.data;
-      dispatch(updateProject(projectProps));
-      dispatch(replaceChart(chart));
-    } else {
-      console.error("Failed to load project: ", project);
-      navigate("/", { replace: true });
-    }
-  };
-
   useEffect(() => {
+    let cancelled = false;
+    const handleLoadProject = async (projectId: string) => {
+      const project = await apiRequest(projectId, "GET", null, ".json");
+      if (cancelled) return;
+      if (project.success && project.data) {
+        const { chart, ...projectProps } = project.data;
+        dispatch(updateProject(projectProps));
+        dispatch(replaceChart(chart));
+      } else {
+        console.error("Failed to load project: ", project);
+        navigate("/", { replace: true });
+      }
+    };
+
     const project = searchParams.get("project");
     if (project) {
       handleLoadProject(project);
     } else {
       navigate("/", { replace: true });
     }
-  }, [searchParams]);
+    return () => { cancelled = true; };
+  }, [searchParams, dispatch, navigate]);
 
   return (
     <>

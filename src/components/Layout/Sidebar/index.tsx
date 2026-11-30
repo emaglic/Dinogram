@@ -1,5 +1,5 @@
-import React, { useRef, useState } from "react";
-import { Box, Button, Tabs } from "@mui/material";
+import { useRef, useState } from "react";
+import { Box } from "@mui/material";
 import LayersPanel from "../Panels/Layers";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
@@ -7,8 +7,6 @@ import AutoTabs from "@/components/AutoTabs";
 import LayerSettings from "../Panels/LayerSettings/index";
 import LayersIcon from "@mui/icons-material/Layers";
 import BorderColorIcon from "@mui/icons-material/BorderColor";
-import ArrowCircleLeftIcon from "@mui/icons-material/ArrowCircleLeft";
-import ArrowCircleRightIcon from "@mui/icons-material/ArrowCircleRight";
 import KeyboardDoubleArrowLeftIcon from "@mui/icons-material/KeyboardDoubleArrowLeft";
 import KeyboardDoubleArrowRightIcon from "@mui/icons-material/KeyboardDoubleArrowRight";
 import Settings from "@/components/Layout/Panels/Settings";
@@ -21,7 +19,7 @@ interface Props {
   side: "left" | "right";
 }
 
-const ExpandButton = ({ side, expanded }) => {
+const ExpandButton = ({ side, expanded }: Pick<Props, "side" | "expanded">) => {
   if (side === "left") {
     return expanded ? (
       <KeyboardDoubleArrowLeftIcon />

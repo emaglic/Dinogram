@@ -1,4 +1,3 @@
-import React from "react";
 import { useSelector } from "react-redux";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";

@@ -1,16 +1,13 @@
-import { Box, IconButton, Tooltip } from "@mui/material";
-import React from "react";
-import getNodesTypes from "@/base/nodes";
+import { Tooltip } from "@mui/material";
 import { useSelector, useDispatch } from "react-redux";
 import { createNode } from "@/state/Chart/chartSlice";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
-import { RootState } from "@/state/store";
 import { selectNodes } from "@/state/Chart/chartSlice";
 
-const BasicNodeGenerator = ({ type, label, Icon, defaultData }) => {
+const BasicNodeGenerator = ({ type, label, Icon, defaultData }: { type: string; label: string; Icon: React.ElementType; defaultData: (nodes: import("@/types/chart/nodes").ChartNode[]) => unknown }) => {
   const theme = useTheme();
-  const styles = Styles(theme);
+  (Styles(theme));
   const dispatch = useDispatch();
   const nodes = useSelector(selectNodes);
 

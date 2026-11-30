@@ -15,7 +15,7 @@ const getNewDrawingNode = (nodes: ChartNode[]) => {
         showHeader: false,
       },
       drawing: {
-        base64: null,
+        base64: null as string | null,
         backgroundColor: getDefaultThemeModeColor(),
         displayBackgroundColor: true,
       },

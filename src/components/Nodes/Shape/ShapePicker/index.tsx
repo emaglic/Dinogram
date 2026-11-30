@@ -1,9 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import { Box, Tooltip, Typography } from "@mui/material";
 import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
@@ -14,7 +13,6 @@ import Styles from "./index.style";
 
 import { useSelector, useDispatch } from "react-redux";
 import { createNode } from "@/state/Chart/chartSlice";
-import { RootState } from "@/state/store";
 import getNewShapeNode from "@/base/nodes/shape";
 import { selectNodes } from "@/state/Chart/chartSlice";
 
@@ -29,7 +27,7 @@ const ShapePicker = () => {
     setDialogOpen(false);
   };
 
-  const handleCreateNode = (shapeData) => {
+  const handleCreateNode = (shapeData: { key: string; label: string }) => {
     dispatch(createNode(getNewShapeNode(nodes, shapeData)));
     setDialogOpen(false);
   };
@@ -70,8 +68,6 @@ const ShapePicker = () => {
                   <ShapeSVG
                     key={shape[1].key}
                     component={shape[1].icon}
-                    fill={"#000"}
-                    stroke={"transparent"}
                     width={"24px"}
                     height={"24px"}
                   />

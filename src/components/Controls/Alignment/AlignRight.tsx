@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import AlignHorizontalRightIcon from "@mui/icons-material/AlignHorizontalRight";
 import { useTheme } from "@mui/material/styles";

@@ -1,13 +1,15 @@
 import { RootState } from "../store";
 import { createSlice } from "@reduxjs/toolkit";
+import { loadLSJSON } from "@/hooks/LocalStorage/load";
 
-const initialValues = [];
+// StateSaver runs on the project picker too; preserve its existing saved manifest.
+const initialValues = loadLSJSON<import("../Project/projectSlice").ProjectState[]>("manifest", []);
 
 const manifestSlice = createSlice({
   name: "manifest",
   initialState: initialValues,
   reducers: {
-    setManifest: (state, action) => {
+    setManifest: (_state, action) => {
       return action.payload;
     },
     updateManifest: (state, action) => {

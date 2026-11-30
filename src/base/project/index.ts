@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
+import type { ProjectState } from "@/state/Project/projectSlice";
 
-const getNewProject = (name: string) => {
+const getNewProject = (name: string): ProjectState => {
   return {
     id: uuidv4(),
     name: name,

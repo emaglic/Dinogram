@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import ExpandIcon from "@/assets/svg/expand.svg?react";
 import { useTheme } from "@mui/material/styles";

@@ -1,142 +1,88 @@
-import { useState, useRef, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import { useDispatch, useSelector } from "react-redux";
-import ReactQuill from "react-quill";
-import "react-quill/dist/quill.snow.css";
-import "./dark-mode.css";
 import BaseNode from "../BaseNode";
 import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
-import useDebounce from "@/hooks/useDebounce";
 import { updateNodeDataWithoutHistory } from "@/state/Chart/chartSlice";
-import {
-  selectIsDragging,
-  setActiveKeyboardScope,
-} from "@/state/Settings/settingsSlice";
+import { selectIsDragging, setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
+import type { CanvasNodeProps } from "@/types/chart/nodes/props";
+import type factory from "@/base/nodes/richText";
+import { richTextExtensions } from "./editorExtensions";
+import Toolbar from "./Toolbar";
+import "./editor.css";
 
-interface RichTextNodeProps {
-  id: string;
-  selected: boolean;
-  type: string;
-  data: {
-    label: string;
-    content: string;
-    rotation: number;
-    visible: boolean;
-    id: string;
-    locked: boolean;
-    baseNodeComponent?: {
-      showHeader?: boolean;
-      autoSize?: boolean;
-    };
-    [key: string]: any;
-  };
-}
+type Props = CanvasNodeProps<ReturnType<typeof factory>["data"]>;
 
-const RichTextNode = ({ selected, type, data, id }: RichTextNodeProps) => {
+export default function RichTextNode({ selected = false, type, data, id }: Props) {
   const dispatch = useDispatch();
-
   const isDragging = useSelector(selectIsDragging);
-  const ref = useRef<ReactQuill | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [value, setValue] = useState(data?.content || "");
-  const debouncedValue = useDebounce(value);
+  // Keep this local UI state aligned during rendering, rather than cascading an effect update.
+  if (isEditing && !selected) setIsEditing(false);
+  const pendingHtml = useRef<string | null>(null);
+  const lastInput = useRef(data.content || "");
+  const saveTimer = useRef<number | null>(null);
+
+  const flush = useCallback(() => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    if (pendingHtml.current === null) return;
+    const content = pendingHtml.current;
+    pendingHtml.current = null;
+    lastInput.current = content;
+    dispatch(updateNodeDataWithoutHistory({ id, data: { content } }));
+  }, [dispatch, id]);
+
+  const editor = useEditor({
+    extensions: richTextExtensions, content: data.content || "", editable: false, immediatelyRender: false,
+    editorProps: { attributes: { class: "rich-text-document", "aria-label": "Rich text content" } },
+    onUpdate: ({ editor: current, transaction }) => {
+      if (!transaction.docChanged) return;
+      pendingHtml.current = current.getHTML();
+      if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(flush, 250);
+    },
+    onBlur: flush,
+  });
+
+  const stopEditing = useCallback(() => {
+    flush(); editor?.setEditable(false, false); setIsEditing(false); dispatch(setActiveKeyboardScope(null));
+  }, [dispatch, editor, flush]);
 
   useEffect(() => {
-    if (!isEditing) {
-      setValue(data.content);
-    }
-  }, [data.content]);
-
-  useEffect(() => {
-    dispatch(
-      updateNodeDataWithoutHistory({ id, data: { content: debouncedValue } })
-    );
-  }, [debouncedValue]);
-
-  useEffect(() => {
-    if (!selected && isEditing) {
-      setIsEditing(false);
+    if (!selected && editor?.isEditable) {
+      flush();
+      editor.setEditable(false, false);
       dispatch(setActiveKeyboardScope(null));
     }
-  }, [selected, isEditing, dispatch]);
+  }, [selected, editor, flush, dispatch]);
+  useEffect(() => {
+    if (!editor || isEditing || pendingHtml.current !== null || data.content === lastInput.current) return;
+    editor.commands.setContent(data.content || "", { emitUpdate: false });
+    lastInput.current = data.content || "";
+  }, [editor, data.content, isEditing]);
+  useEffect(() => () => flush(), [flush]);
 
   const startEditing = () => {
-    setIsEditing(true);
-    dispatch(setActiveKeyboardScope("richText"));
-
-    window.setTimeout(() => {
-      ref.current?.focus();
-    }, 0);
-  };
-
-  const stopEditing = () => {
-    setIsEditing(false);
-    dispatch(setActiveKeyboardScope(null));
+    if (!editor) return;
+    setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
+    editor.setEditable(true, false); editor.commands.focus();
   };
 
   return (
-    <>
-      <BaseNode
-        id={id}
-        type={type}
-        data={data}
-        label={data.label}
-        selected={selected}
-        minWidth={200}
-        minHeight={200}
-      >
-        <EmbeddedEditorFrame
-          editTooltip="Edit text"
-          isDragging={isDragging}
-          isEditing={isEditing}
-          keyboardScope="richText"
-          selected={selected}
-          onStartEditing={startEditing}
-          sx={{
-            //margin: "1rem",
-            backgroundColor: "#fff",
-            boxSizing: "border-box",
-            width: "100%",
-            height: "100%",
-            overflowY: "auto",
-            position: "relative",
-            "& .ql-toolbar": {
-              display: isEditing ? "block" : "none",
-            },
-            "& .ql-container": {
-              borderTop: isEditing ? undefined : "1px solid #ccc",
-              height: isEditing ? "auto" : "100%",
-              pointerEvents: isEditing ? "auto" : "none",
-            },
-            "& .ql-editor": {
-              cursor: isEditing ? "text" : "move",
-            },
-          }}
-        >
-          <ReactQuill
-            // className={theme.palette.mode === "dark" ? "dark-mode" : ""}
-            style={{
-              display: "grid",
-              gridTemplateRows: isEditing ? "auto 1fr" : "1fr",
-              height: "100%",
-              color: "#000",
-            }}
-            onFocus={() => {
-              setIsEditing(true);
-              dispatch(setActiveKeyboardScope("richText"));
-            }}
-            onBlur={() => {
-              stopEditing();
-            }}
-            ref={ref}
-            readOnly={!isEditing}
-            theme="snow"
-            value={value}
-            onChange={setValue}
-          />
-        </EmbeddedEditorFrame>
-      </BaseNode>
-    </>
+    <BaseNode id={id} type={type} data={data} label={data.label} selected={selected} minWidth={200} minHeight={200}>
+      <EmbeddedEditorFrame editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
+        keyboardScope="richText" selected={selected} onStartEditing={startEditing}
+        sx={{ backgroundColor: "#fff", boxSizing: "border-box", width: "100%", height: "100%", overflowY: "auto", position: "relative" }}>
+        <div className={`rich-text-frame${isEditing ? " is-editing nodrag" : ""}`}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) stopEditing(); }}
+          onKeyDownCapture={(event) => {
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stopEditing(); }
+          }}>
+          {isEditing && editor ? <Toolbar editor={editor} /> : null}
+          <EditorContent editor={editor} />
+        </div>
+      </EmbeddedEditorFrame>
+    </BaseNode>
   );
-};
-
-export default RichTextNode;
+}

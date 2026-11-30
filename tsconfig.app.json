@@ -8,9 +8,8 @@
     "skipLibCheck": true,
 
     /* Aliases */
-    "baseUrl": ".", // This is usually the root of your project
     "paths": {
-      "@/*": ["src/*"] // This maps the alias '@' to the 'src' directory
+      "@/*": ["./src/*"] // This maps the alias '@' to the 'src' directory
     },
 
     /* Bundler mode */

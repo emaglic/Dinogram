@@ -1,12 +1,10 @@
-import { boxSizing } from "@mui/system";
 import { Theme } from "@mui/system/createTheme";
 
 const Styles = (theme: Theme) => ({
   container: (
     rotation: number,
     selected?: boolean,
-    visible?: boolean,
-    autoSize?: boolean
+    visible?: boolean
   ) => ({
     boxSizing: "border-box",
     display: visible ? "flex" : "none",

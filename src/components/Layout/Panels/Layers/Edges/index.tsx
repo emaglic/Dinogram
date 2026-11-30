@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { Box } from "@mui/material";
-import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import { selectEdges, updateEdgeOrder } from "@/state/Chart/chartSlice";
 import { DragAndDrop, DragAndDropItem } from "@/components/DragAndDrop";
@@ -11,11 +10,10 @@ import { ChartEdge } from "@/types/chart/edges";
 
 const LayersPanel = () => {
   const keyboardKeys = useSelector(selectKeyboardKeys);
-  const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
   const dispatch = useDispatch();
   const edges = useSelector(selectEdges);
-  const [localLayers, setLocalLayers] = useState([...edges].reverse());
+  const localLayers = useMemo(() => [...edges].reverse(), [edges]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -28,9 +26,6 @@ const LayersPanel = () => {
     dispatch(updateEdgeOrder(updatedArray));
   };
 
-  useEffect(() => {
-    setLocalLayers([...edges].reverse());
-  }, [edges]);
 
   return (
     <DragAndDrop

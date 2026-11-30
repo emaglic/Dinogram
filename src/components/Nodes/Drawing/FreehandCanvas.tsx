@@ -1,13 +1,8 @@
 import {
-  Box,
-  Button,
-  InputAdornment,
-  OutlinedInput,
-  Slider,
-  TextField,
-  Tooltip,
+  Box, OutlinedInput,
+  Slider, Tooltip
 } from "@mui/material";
-import React, { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import DragHandleIcon from "@mui/icons-material/DragHandle";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./FreehandCanvas.style";
@@ -21,12 +16,17 @@ const FreehandCanvas = ({
   onChange,
   backgroundColor = "transparent",
   selected,
+}: {
+  imageBase64?: string | null;
+  onChange: (image: string) => void;
+  backgroundColor?: string;
+  selected?: boolean;
 }) => {
   const theme = useTheme();
   const styles = Styles(theme);
   const isDragging = useSelector(selectIsDragging);
-  const canvasRef = useRef(null);
-  const ctxRef = useRef(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const [drawing, setDrawing] = useState(false);
   const [color, setColor] = useState("#000000");
   const [thickness, setThickness] = useState(4);
@@ -34,7 +34,9 @@ const FreehandCanvas = ({
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    if (!canvas) return;
     const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
     // Set up canvas size
     canvas.width = canvas.offsetWidth;
@@ -61,8 +63,9 @@ const FreehandCanvas = ({
     }
   }, [imageBase64, backgroundColor]);
 
-  const getMouseCoordinates = (event) => {
+  const getMouseCoordinates = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
@@ -73,8 +76,8 @@ const FreehandCanvas = ({
     };
   };
 
-  const startDrawing = (e) => {
-    if (!selected) return;
+  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!selected || !ctxRef.current) return;
     setDrawing(true);
     const { x, y } = getMouseCoordinates(e);
 
@@ -90,8 +93,8 @@ const FreehandCanvas = ({
     }
   };
 
-  const draw = (e) => {
-    if (!drawing) return;
+  const draw = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!drawing || !ctxRef.current) return;
     const { x, y } = getMouseCoordinates(e);
 
     ctxRef.current.lineTo(x, y);
@@ -100,6 +103,7 @@ const FreehandCanvas = ({
 
   const stopDrawing = () => {
     setDrawing(false);
+    if (!ctxRef.current || !canvasRef.current) return;
     ctxRef.current.closePath();
 
     // ✅ Return updated Base64 PNG with transparency support
@@ -110,6 +114,7 @@ const FreehandCanvas = ({
 
   const clearCanvas = () => {
     const canvas = canvasRef.current;
+    if (!canvas || !ctxRef.current) return;
     ctxRef.current.clearRect(0, 0, canvas.width, canvas.height);
 
     // ✅ Apply background if NOT transparent
@@ -218,8 +223,8 @@ const FreehandCanvas = ({
                   min={1}
                   max={50}
                   value={thickness}
-                  onChange={(evt) =>
-                    setThickness(parseInt(evt.target.value, 10))
+                  onChange={(_evt, value) =>
+                    setThickness(Array.isArray(value) ? value[0] : value)
                   }
                 />
               </Tooltip>

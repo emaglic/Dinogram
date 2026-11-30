@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import AlignVerticalBottomIcon from "@mui/icons-material/AlignVerticalBottom";
 import { useTheme } from "@mui/material/styles";

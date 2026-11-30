@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch } from "react-redux";
 import { useTheme } from "@mui/material/styles";
 import UndoIcon from "@mui/icons-material/Undo";

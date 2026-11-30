@@ -1,6 +1,6 @@
-import React, { memo, useEffect } from "react";
-import { Handle, Position, NodeResizer } from "@xyflow/react";
-import { Box, Icon, Typography } from "@mui/material";
+import type { CanvasNodeProps } from '@/types/chart/nodes/props';
+import type factory from '@/base/nodes/web';
+import { Box, Typography } from "@mui/material";
 import BaseNode from "../BaseNode";
 import { useSelector } from "react-redux";
 import { selectIsDragging } from "@/state/Settings/settingsSlice";
@@ -8,9 +8,9 @@ import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import shapeMap from "@/map/shape-map";
 
-const WebNode = ({ id, selected, type, data }) => {
+const WebNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<typeof factory>["data"]>) => {
   const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
   const isDragging = useSelector(selectIsDragging);
 
   const Icon = shapeMap["web"].icon;

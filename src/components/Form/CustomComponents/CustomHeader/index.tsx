@@ -1,5 +1,4 @@
 import { Box, Typography, Divider } from "@mui/material";
-import React from "react";
 
 export interface CustomHeaderProps {
   label: string;
@@ -15,8 +14,7 @@ export interface CustomHeaderProps {
     | "body1"
     | "body2"
     | "caption"
-    | "overline"
-    | "srOnly";
+    | "overline";
   divider?: {
     top?: "main" | "sub";
     bottom?: "main" | "sub";
@@ -24,7 +22,7 @@ export interface CustomHeaderProps {
   margin?: string;
 }
 
-const getDividerMargin = (divider) => {
+const getDividerMargin = (divider: "main" | "sub" | undefined) => {
   switch (divider) {
     case "main":
       return "0 -1rem";

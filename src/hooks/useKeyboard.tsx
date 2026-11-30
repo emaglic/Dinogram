@@ -3,7 +3,7 @@ import {
   KeyboardKeysType,
   setKeyboardKeys,
 } from "@/state/Settings/settingsSlice";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useDispatch } from "react-redux";
 
 // Handles keyboard events and updates the Redux store with the current state of modifier keys.
@@ -44,7 +44,7 @@ const useKeyboard = () => {
     }
   };
 
-  const updateKeyState = (code: string, value: KeyboardKeyValue) => {
+  const updateKeyState = useCallback((code: string, value: KeyboardKeyValue) => {
     const key = getKeyboardKey(code);
     if (!key) return;
 
@@ -55,7 +55,7 @@ const useKeyboard = () => {
       }
       return { ...prev, [key]: value };
     });
-  };
+  }, []);
 
   // Dispatch updated keys state whenever it changes.
   useEffect(() => {
@@ -79,7 +79,7 @@ const useKeyboard = () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, []);
+  }, [updateKeyState]);
 
   return keys;
 };

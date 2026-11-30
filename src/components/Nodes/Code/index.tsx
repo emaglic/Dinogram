@@ -4,9 +4,9 @@ import { Box } from "@mui/material";
 import hexToRgba from "@/utils/hexToRgba";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
-import Editor from "@monaco-editor/react";
+import Editor, { type OnMount } from "@monaco-editor/react";
 import { useDispatch, useSelector } from "react-redux";
-import useDebounce from "@/hooks/useDebounce";
+import useDebouncedCallback from "@/hooks/useDebouncedCallback";
 import { updateNodeDataWithoutHistory } from "@/state/Chart/chartSlice";
 import {
   selectIsDragging,
@@ -19,13 +19,13 @@ const minHeight = 10;
 
 interface CodeNodeProps {
   id: string;
-  selected: boolean;
+  selected?: boolean;
   type: string;
   data: {
     label: string;
     rotation: number;
     visible: boolean;
-    id: string;
+    id?: string;
     locked: boolean;
     baseNodeComponent?: {
       showHeader?: boolean;
@@ -40,11 +40,11 @@ interface CodeNodeProps {
       color: string;
       opacity: number;
     };
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
 
-const CodeNode = ({ id, selected, type, data }: CodeNodeProps) => {
+const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
   const theme = useTheme();
   const styles = Styles(theme);
 
@@ -52,28 +52,25 @@ const CodeNode = ({ id, selected, type, data }: CodeNodeProps) => {
 
   const isDragging = useSelector(selectIsDragging);
 
-  const ref = useRef<any>(null);
+  const ref = useRef<Parameters<OnMount>[0] | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [value, setValue] = useState(data?.code.value || "");
-  const debouncedValue = useDebounce(value);
+  const [previousCode, setPreviousCode] = useState(data.code.value);
+  if (data.code.value !== previousCode) {
+    setPreviousCode(data.code.value);
+    if (!isEditing) setValue(data.code.value);
+  }
+  if (!selected && isEditing) setIsEditing(false);
 
-  useEffect(() => {
-    if (!isEditing) {
-      setValue(data.code.value);
+  const saveCode = useDebouncedCallback((value: string) => {
+    if (value !== data.code.value) {
+      dispatch(updateNodeDataWithoutHistory({ id, data: { code: { ...data.code, value } } }));
     }
-  }, [data.code.value]);
+  });
 
   useEffect(() => {
-    const newData = { ...data, code: { ...data.code, value: debouncedValue } };
-    dispatch(updateNodeDataWithoutHistory({ id, data: newData }));
-  }, [debouncedValue]);
-
-  useEffect(() => {
-    if (!selected && isEditing) {
-      setIsEditing(false);
-      dispatch(setActiveKeyboardScope(null));
-    }
-  }, [selected, isEditing, dispatch]);
+    if (!selected) dispatch(setActiveKeyboardScope(null));
+  }, [selected, dispatch]);
 
   const startEditing = () => {
     setIsEditing(true);
@@ -89,7 +86,7 @@ const CodeNode = ({ id, selected, type, data }: CodeNodeProps) => {
     dispatch(setActiveKeyboardScope(null));
   };
 
-  const handleEditorDidMount = (editor: any, _monaco: any) => {
+  const handleEditorDidMount: OnMount = (editor) => {
     ref.current = editor;
 
     editor.onDidFocusEditorText(() => {
@@ -103,7 +100,9 @@ const CodeNode = ({ id, selected, type, data }: CodeNodeProps) => {
   };
 
   const handleEditorChange = (newValue?: string) => {
-    setValue(newValue || "");
+    const nextValue = newValue || "";
+    setValue(nextValue);
+    saveCode(nextValue);
   };
 
   return (

@@ -1,4 +1,4 @@
-import React, { MouseEvent } from "react";
+import { MouseEvent } from "react";
 import { useTheme } from "@mui/material/styles";
 import { Box, Tooltip, Typography } from "@mui/material";
 import { useDispatch } from "react-redux";

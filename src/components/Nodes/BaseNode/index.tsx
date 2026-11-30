@@ -3,6 +3,7 @@ import {
   Handle,
   Position,
   NodeResizer,
+  type NodeResizerProps,
   useUpdateNodeInternals,
 } from "@xyflow/react";
 import { Box } from "@mui/material";
@@ -27,7 +28,9 @@ import {
 import { RootState } from "@/state/store";
 import { drag } from "d3-drag";
 import { select } from "d3-selection";
-import useDebounce from "@/hooks/useDebounce";
+import useDebouncedCallback from "@/hooks/useDebouncedCallback";
+
+type ResizeEvent = Parameters<NonNullable<NodeResizerProps["onResize"]>>[0];
 
 interface Props {
   id: string;
@@ -40,7 +43,7 @@ interface Props {
     rotation: number;
     visible: boolean;
     label: string;
-    id: string;
+    id?: string;
     locked: boolean;
     baseNodeComponent?: {
       showHeader?: boolean;
@@ -57,7 +60,6 @@ const BaseNode = ({
   minHeight = 100,
   selected,
   label,
-  type,
   data,
 }: Props) => {
   const dispatch = useDispatch();
@@ -69,12 +71,19 @@ const BaseNode = ({
   const nodes = useSelector(selectNodes);
   const dragLockAxis = useSelector(selectDragLockAxis);
 
-  const rotateControlRef = useRef(null);
+  const rotateControlRef = useRef<HTMLDivElement>(null);
   const nodeGestureStartNodesRef = useRef<typeof nodes | null>(null);
   const updateNodeInternals = useUpdateNodeInternals();
 
   const [rotation, setRotation] = useState(data.rotation || 0);
-  const debouncedRotation = useDebounce(rotation);
+  const [previousRotation, setPreviousRotation] = useState(data.rotation);
+  if (data.rotation !== previousRotation) {
+    setPreviousRotation(data.rotation);
+    setRotation(data.rotation || 0);
+  }
+  const saveRotation = useDebouncedCallback((rotation: number) => {
+    dispatch(updateNodeData({ id, data: { rotation } }));
+  });
 
   const [startingResizeMousePos, setStartingResizeMousePos] = useState({
     x: 0,
@@ -87,7 +96,7 @@ const BaseNode = ({
     }
   };
 
-  const onResizeStart = (evt: any) => {
+  const onResizeStart = (evt: ResizeEvent) => {
     nodeGestureStartNodesRef.current = nodes.map((node) => ({
       ...node,
       position: { ...node.position },
@@ -101,7 +110,7 @@ const BaseNode = ({
     setStartingResizeMousePos({ x: evt.x, y: evt.y });
   };
 
-  const onResize = (evt: any, _node: any) => {
+  const onResize = (evt: ResizeEvent) => {
     if (!evt.sourceEvent.shiftKey) {
       dispatch(setDragLockAxis(null));
       return;
@@ -120,7 +129,7 @@ const BaseNode = ({
     }
   };
 
-  const onResizeEnd = (evt: any) => {
+  const onResizeEnd = (evt: ResizeEvent) => {
     setStartingResizeMousePos({ x: evt.x, y: evt.y });
     dispatch(setDragLockAxis(null));
 
@@ -139,29 +148,22 @@ const BaseNode = ({
     }
 
     const selection = select(rotateControlRef.current);
-    const dragHandler = drag().on("drag", (evt) => {
+    const dragHandler = drag<HTMLDivElement, unknown>().on("drag", (evt) => {
       const dx = evt.x - 100;
       const dy = evt.y - 100;
       const rad = Math.atan2(dx, dy);
       const deg = rad * (180 / Math.PI);
 
-      //dispatch(updateNodeData({ id, data: { rotation: 180 - deg } }));
-      setRotation(180 - parseInt(deg));
+      const nextRotation = 180 - parseInt(String(deg), 10);
+      setRotation(nextRotation);
+      saveRotation(nextRotation);
       updateNodeInternals(id);
     });
 
     selection.call(dragHandler);
-  }, [id, updateNodeInternals, selected]);
+    return () => { selection.on(".drag", null); };
+  }, [id, updateNodeInternals, selected, saveRotation]);
 
-  useEffect(() => {
-    dispatch(updateNodeData({ id, data: { rotation } }));
-  }, [debouncedRotation]);
-
-  useEffect(() => {
-    if (data.rotation !== rotation) {
-      setRotation(data.rotation);
-    }
-  }, [data.rotation]);
 
   return (
     <>
@@ -188,8 +190,7 @@ const BaseNode = ({
           sx={styles.container(
             rotation,
             selected,
-            data.visible,
-            data?.baseNodeComponent?.autoSize // NOT USED CURRENTLY
+            data.visible
           )}
           className={`${
             data?.locked || !data?.visible ? "nodrag" : undefined

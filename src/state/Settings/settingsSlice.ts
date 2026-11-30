@@ -1,7 +1,6 @@
 import { ChartNode } from "@/types/chart/nodes";
 import { RootState } from "../store";
 import { createSlice } from "@reduxjs/toolkit";
-import _ from "lodash";
 import { ChartEdge } from "@/types/chart/edges";
 
 export type KeyboardKeyValue = 0 | 1 | 2;

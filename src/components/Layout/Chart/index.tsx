@@ -1,6 +1,7 @@
+import type { ChartNode } from "@/types/chart/nodes";
 import { MouseEvent, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { ReactFlow, Controls, Background } from "@xyflow/react";
+import { ReactFlow, Controls, Background, SelectionMode } from "@xyflow/react";
 import {
   onNodesChange,
   onEdgesChange,
@@ -12,7 +13,7 @@ import {
 } from "@/state/Chart/chartSlice";
 
 import "@xyflow/react/dist/style.css";
-import { nodeTypes } from "@/components/Nodes";
+import { nodeTypes } from "@/components/Nodes/nodeTypes";
 import { edgeTypes } from "@/components/Edges";
 import {
   selectDragLockAxis,
@@ -42,12 +43,7 @@ function Chart() {
     handleContextMenuClose,
     contextMenuPosition,
     contextMenuPayload,
-  ] = useContextMenu() as [
-    (evt: MouseEvent<HTMLElement>) => void,
-    () => void,
-    any,
-    any
-  ];
+  ] = useContextMenu();
 
   const clearActiveEditorScope = () => {
     dispatch(setActiveKeyboardScope(null));
@@ -57,7 +53,7 @@ function Chart() {
     }
   };
 
-  const onNodeDragStart = (event: any) => {
+  const onNodeDragStart = (event: globalThis.MouseEvent | TouchEvent) => {
     clearActiveEditorScope();
     nodeGestureStartNodesRef.current = nodes.map((node) => ({
       ...node,
@@ -71,7 +67,7 @@ function Chart() {
     }
   };
 
-  const onNodeDrag = (evt: any, node: any) => {
+  const onNodeDrag = (evt: globalThis.MouseEvent | TouchEvent, node: ChartNode) => {
     if (!evt.shiftKey) {
       dispatch(setDragLockAxis(null));
       return;
@@ -116,7 +112,7 @@ function Chart() {
           edgeTypes={edgeTypes}
           colorMode={colorMode}
           selectionOnDrag={true}
-          selectionMode="partial"
+          selectionMode={SelectionMode.Partial}
           onPaneClick={clearActiveEditorScope}
           onNodesChange={(evt) => dispatch(onNodesChange([evt, dragLockAxis]))}
           onEdgesChange={(evt) => dispatch(onEdgesChange(evt))}

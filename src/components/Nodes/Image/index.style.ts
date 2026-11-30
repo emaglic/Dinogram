@@ -1,6 +1,4 @@
-import { Theme } from "@mui/system/createTheme";
-
-const Styles = (theme: Theme) => ({
+const Styles = () => ({
   noSource: {
     width: "100%",
     height: "100%",

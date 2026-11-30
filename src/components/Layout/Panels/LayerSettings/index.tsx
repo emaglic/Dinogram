@@ -1,6 +1,4 @@
-import React from "react";
 import { useSelector } from "react-redux";
-import { useTheme } from "@mui/material/styles";
 import { Box, Typography } from "@mui/material";
 import {
   selectSelectedEdges,
@@ -10,9 +8,8 @@ import ElementProperties from "@/components/Layout/Panels/LayerSettings/LayerPro
 import MultiLayerOpts from "./MultiLayerOpts";
 import Styles from "./index.style";
 
-const getContent = (nodes, edges) => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+const Content = ({ nodes, edges }: { nodes: import("@/types/chart/nodes").ChartNode[]; edges: import("@/types/chart/edges").ChartEdge[] }) => {
+  const styles = Styles();
 
   if (!nodes.length && !edges.length) {
     return (
@@ -46,12 +43,11 @@ const getContent = (nodes, edges) => {
 };
 
 const LayerSettings = () => {
-  const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
   const nodes = useSelector(selectSelectedNodes);
   const edges = useSelector(selectSelectedEdges);
 
-  return <Box sx={styles.container}>{getContent(nodes, edges)}</Box>;
+  return <Box sx={styles.container}>{<Content nodes={nodes} edges={edges} />}</Box>;
 };
 
 export default LayerSettings;

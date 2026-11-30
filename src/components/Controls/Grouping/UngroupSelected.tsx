@@ -1,4 +1,3 @@
-import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import CallSplitIcon from "@mui/icons-material/CallSplit";
 import { useTheme } from "@mui/material/styles";

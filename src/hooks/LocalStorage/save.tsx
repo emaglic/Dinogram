@@ -2,13 +2,11 @@ import { useEffect } from "react";
 
 type LocalStorageProject = {
   id: string;
-  [key: string]: unknown;
 };
 
 type LocalStorageChart = {
   nodes?: unknown[];
   edges?: unknown[];
-  [key: string]: unknown;
 };
 
 export const useLSSaveProject = (

@@ -1,4 +1,5 @@
-import React from "react";
+import type { CanvasNodeProps } from '@/types/chart/nodes/props';
+import type factory from '@/base/nodes/video';
 import ReactPlayer from "react-player";
 import BaseNode from "@/components/Nodes/BaseNode";
 import { Box, Typography } from "@mui/material";
@@ -12,9 +13,9 @@ import { selectIsDragging } from "@/state/Settings/settingsSlice";
 const minWidth = 10;
 const minHeight = 10;
 
-const ImageNode = ({ id, selected, type, data }) => {
+const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<typeof factory>["data"]>) => {
   const theme = useTheme();
-  const styles = Styles(theme);
+  const styles = Styles();
 
   const isDragging = useSelector(selectIsDragging);
 

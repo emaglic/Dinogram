@@ -1,6 +1,3 @@
-import { Box } from "@mui/material";
-import React from "react";
-import newShapeMap from "@/map/shape-map";
 import SvgIcon from "@mui/material/SvgIcon";
 
 interface Props {
@@ -16,8 +13,8 @@ interface Props {
   width?: number | string;
   height?: number | string;
   onClick?: () => void;
-  sx?: any;
-  component: any;
+  sx?: import("@mui/material").SvgIconProps["sx"];
+  component: React.ElementType;
 }
 
 const ShapeSVG = ({
@@ -40,8 +37,7 @@ const ShapeSVG = ({
       stroke={stroke?.color || "#000"}
       preserveAspectRatio="none"
       onClick={onClick}
-      sx={{
-        ...sx,
+      sx={[...(Array.isArray(sx) ? sx : [sx]), {
         fill: fill?.color || "currentColor",
         fillOpacity: fillOpacity,
         strokeWidth: stroke?.width || 0,
@@ -49,7 +45,7 @@ const ShapeSVG = ({
         width: width || "100%",
         height: height || "100%",
         fontSize: "inherit", // Prevents 24px default sizing
-      }}
+      }]}
       viewBox="0 0 960 960" // Override if needed
     />
   );
