@@ -11,6 +11,7 @@ import getNewChart from "@/base/chart";
 import { isEqual } from "lodash";
 import getBaseEdge from "@/base/edges/baseEdge";
 import { v4 as uuidv4 } from "uuid";
+import { fitGroupBounds, GROUP_PADDING } from "@/utils/groupBounds";
 import {
   handleDragLockAxis,
   handleUpdateDimensions
@@ -28,6 +29,7 @@ type ChartHistoryEntry =
       before: ChartState;
       after: ChartState;
       timestamp: number;
+      atomic?: boolean;
     }
   | { type: "nodes-added"; nodes: ChartNode[]; timestamp: number }
   | {
@@ -248,7 +250,7 @@ const stripNodeLiveOnlyFields = (node: ChartNode) => {
 };
 
 const isGeometryOnlySnapshotEntry = (entry: ChartHistoryEntry) => {
-  if (entry.type !== "snapshot") {
+  if (entry.type !== "snapshot" || entry.atomic) {
     return false;
   }
 
@@ -298,8 +300,6 @@ const pruneTrailingGeometrySnapshots = (state: ChartHistoryState) => {
     state.history.pop();
   }
 };
-
-const GROUP_PADDING = 24;
 
 const isGroupNode = (node: ChartNode) => node.type === "group";
 
@@ -1428,4 +1428,29 @@ export const selectCanUngroupSelectedNodes = createSelector(
   (nodes) => nodes.some((node) => node.type === "group")
 );
 
-export default chartSlice.reducer;
+// During a pointer gesture the frame renders its live bounds without moving the
+// parent's coordinate system underneath React Flow's drag/resize calculations.
+// Rebase before committing so the complete adjustment is one history entry.
+const reducer: typeof chartSlice.reducer = (state, action) => {
+  let input = state;
+  if (input && action.type === commitNodeGesture.type) {
+    const nodes = fitGroupBounds(input.present.nodes);
+    if (nodes !== input.present.nodes) input = { ...input, present: { ...input.present, nodes } };
+  }
+  const next = chartSlice.reducer(input, action);
+  if (next.activeNodeGesture || next.present.nodes === state?.present.nodes) return next;
+  const nodes = fitGroupBounds(next.present.nodes);
+  if (nodes === next.present.nodes) return next;
+  const present = { ...next.present, nodes };
+  const last = next.history[next.history.length - 1];
+  // Property edits, membership changes and loading can also fit a frame. Keep
+  // their derived geometry together with the initiating operation on replay.
+  const newEntry = last && last !== state?.history[state.history.length - 1] &&
+    action.type !== undo.type && action.type !== redo.type;
+  const history = newEntry && state
+    ? [...next.history.slice(0, -1), { type: "snapshot" as const, atomic: true, before: state.present, after: present, timestamp: last.timestamp }]
+    : next.history;
+  return { ...next, present, history };
+};
+
+export default reducer;

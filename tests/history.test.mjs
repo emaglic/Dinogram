@@ -150,3 +150,125 @@ test('canceling a transform restores geometry and keeps current text and redo hi
   assert.equal(state.history.length, history); assert.equal(state.future.length, future);
   assert.equal(state.activeNodeGesture, false);
 });
+
+const groupFixture = () => {
+  const template = structuredClone(demo.chart.nodes.find(node => node.type === 'shape'));
+  const child = (id, x, y) => ({ ...structuredClone(template), id, parentId: 'group', position: { x, y }, width: 100, height: 60, selected: false, data: { ...structuredClone(template.data), rotation: 0 } });
+  return reduce(undefined, actions.replaceChart({ nodes: [
+    { ...structuredClone(template), id: 'group', type: 'group', position: { x: 200, y: 300 }, width: 1, height: 1 },
+    child('a', 24, 24), child('b', 224, 124),
+  ], edges: [] }));
+};
+const world = (state, id) => {
+  const byId = new Map(state.present.nodes.map(node => [node.id, node]));
+  let node = byId.get(id), x = node.position.x, y = node.position.y;
+  while (node.parentId) { node = byId.get(node.parentId); x += node.position.x; y += node.position.y; }
+  return { x, y };
+};
+
+test('loading stale groups fits their members without moving them on the canvas', () => {
+  const state = groupFixture(), group = state.present.nodes[0];
+  assert.deepEqual(world(state, 'a'), { x: 224, y: 324 });
+  assert.deepEqual(world(state, 'b'), { x: 424, y: 424 });
+  assert.equal(group.width, 348); assert.equal(group.height, 208);
+  assert.equal(reduce(state, { type: 'unrelated' }), state);
+});
+
+test('grouped drag grows and shrinks frame, preserves siblings, and replays in one step', () => {
+  let state = groupFixture();
+  const before = state.present.nodes, count = state.history.length, sibling = world(state, 'b');
+  state = reduce(state, actions.beginNodeGesture());
+  for (let i = 1; i <= 10; i++) {
+    state = reduce(state, actions.onNodesChange([[{ id: 'a', type: 'position', position: { x: 24 - 20 * i, y: 24 - 10 * i }, dragging: true }], null]));
+  }
+  state = reduce(state, actions.onNodesChange([[{ id: 'a', type: 'position', dragging: false }], null]));
+  state = reduce(state, actions.commitNodeGesture(before));
+  const after = state.present.nodes;
+  assert.deepEqual(world(state, 'a'), { x: 24, y: 224 });
+  assert.deepEqual(world(state, 'b'), sibling);
+  assert.equal(state.present.nodes[0].width, 548);
+  assert.equal(state.history.length, count + 1);
+  state = reduce(state, actions.undo()); assert.deepEqual(state.present.nodes, before);
+  state = reduce(state, actions.redo()); assert.deepEqual(state.present.nodes, after);
+  state = reduce(state, actions.beginNodeGesture());
+  const start = state.present.nodes;
+  state = reduce(state, actions.onNodesChange([[{ id: 'a', type: 'position', position: { x: 224, y: 124 }, dragging: true }], null]));
+  state = reduce(state, actions.commitNodeGesture(start));
+  assert.equal(state.present.nodes[0].width, 348);
+  assert.deepEqual(world(state, 'b'), sibling);
+});
+
+test('rotation and resize include visual corners, cancel safely, and preserve editor content', () => {
+  let state = groupFixture(); const before = state.present.nodes, count = state.history.length;
+  state = reduce(state, actions.beginNodeGesture());
+  state = reduce(state, actions.previewNodeTransform({ id: 'a', rotation: 90, width: 180, height: 80, position: { x: -100, y: -100 } }));
+  state = reduce(state, actions.cancelNodeGesture(before[1]));
+  assert.deepEqual(state.present.nodes, before); assert.equal(state.history.length, count);
+  state = reduce(state, actions.updateNodeData({ id: 'a', data: { rotation: 90 } }));
+  const group = state.present.nodes[0];
+  assert.equal(group.position.y, 280); assert.equal(group.height, 228);
+  assert.deepEqual(world(state, 'a'), { x: 224, y: 324 });
+  assert.deepEqual(world(state, 'b'), { x: 424, y: 424 });
+  const after = state.present.nodes;
+  state = reduce(state, actions.undo()); assert.deepEqual(state.present.nodes, before);
+  state = reduce(state, actions.redo()); assert.deepEqual(state.present.nodes, after);
+});
+
+test('deleting a member shrinks its group and undo restores complete geometry', () => {
+  let state = groupFixture(); const before = state.present.nodes;
+  state = reduce(state, actions.deleteNodes([before[2]]));
+  assert.equal(state.present.nodes[0].width, 148); assert.equal(state.present.nodes[0].height, 108);
+  assert.deepEqual(world(state, 'a'), { x: 224, y: 324 });
+  const after = state.present.nodes;
+  state = reduce(state, actions.undo()); assert.deepEqual(state.present.nodes, before);
+  state = reduce(state, actions.redo()); assert.deepEqual(state.present.nodes, after);
+});
+
+test('moving a group keeps its member layout and JSON reload retains fitted bounds', () => {
+  let state = groupFixture(); const before = state.present.nodes;
+  state = reduce(state, actions.beginNodeGesture());
+  state = reduce(state, actions.onNodesChange([[{ id: 'group', type: 'position', position: { x: 400, y: 500 }, dragging: true }], null]));
+  state = reduce(state, actions.commitNodeGesture(before));
+  assert.deepEqual(state.present.nodes.slice(1), before.slice(1));
+  assert.deepEqual(world(state, 'a'), { x: 424, y: 524 });
+  const after = state.present.nodes;
+  const loaded = reduce(undefined, actions.replaceChart(JSON.parse(JSON.stringify(state.present))));
+  assert.deepEqual(loaded.present.nodes, after);
+});
+
+test('a grouped property edit remains a separate undo step before the next gesture', () => {
+  let state = groupFixture(); const original = state.present.nodes;
+  state = reduce(state, actions.updateNodeData({ id: 'a', data: { rotation: 37 } }));
+  const rotated = state.present.nodes, count = state.history.length;
+  state = reduce(state, actions.beginNodeGesture());
+  state = reduce(state, actions.previewNodeTransform({ id: 'a', width: 200, height: 140 }));
+  state = reduce(state, actions.commitNodeGesture(rotated));
+  assert.equal(state.history.length, count + 1);
+  state = reduce(state, actions.undo()); assert.deepEqual(state.present.nodes, rotated);
+  state = reduce(state, actions.undo()); assert.deepEqual(state.present.nodes, original);
+});
+
+test('member additions fit the group and preserve world positions through undo/redo', () => {
+  let state = groupFixture(); const before = state.present.nodes;
+  const added = { ...structuredClone(before[1]), id: 'added', position: { x: -300, y: -200 } };
+  state = reduce(state, actions.createNode(added));
+  const after = state.present.nodes;
+  assert.deepEqual(world(state, 'added'), { x: -100, y: 100 });
+  assert.deepEqual(world(state, 'b'), { x: 424, y: 424 });
+  state = reduce(state, actions.undo()); assert.deepEqual(state.present.nodes.map(n => [n.id, n.position, n.width, n.height]), before.map(n => [n.id, n.position, n.width, n.height]));
+  state = reduce(state, actions.redo()); assert.deepEqual(state.present.nodes, after);
+});
+
+test('fitted group snapshots preserve newer rich text on undo and redo', () => {
+  let state = groupFixture();
+  const rich = { ...state.present.nodes[1], type: 'richText', data: { ...state.present.nodes[1].data, content: '<p>Original</p>' } };
+  state = reduce(state, actions.updateNode(rich));
+  state = reduce(state, actions.updateNodeData({ id: 'a', data: { rotation: 45 } }));
+  state = reduce(state, actions.updateNodeDataWithoutHistory({ id: 'a', data: { content: '<p>Keep new writing</p>' } }));
+  state = reduce(state, actions.undo());
+  assert.equal(state.present.nodes.find(n => n.id === 'a').data.content, '<p>Keep new writing</p>');
+  assert.equal(state.present.nodes.find(n => n.id === 'a').data.rotation, 0);
+  state = reduce(state, actions.redo());
+  assert.equal(state.present.nodes.find(n => n.id === 'a').data.content, '<p>Keep new writing</p>');
+  assert.equal(state.present.nodes.find(n => n.id === 'a').data.rotation, 45);
+});

@@ -1,0 +1,8 @@
+/* The custom frame follows members during gestures; the coordinate wrapper
+   must not leave a second background or border behind at the old bounds. */
+.react-flow .react-flow__node-group {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
