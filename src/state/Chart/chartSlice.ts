@@ -79,7 +79,7 @@ const pushToHistory = (
   const newTimestamp = Date.now();
   const latest = state.present;
   const nextEntry = {
-    nodes: preserveEditorData(newEntry.nodes, latest.nodes),
+    nodes: preserveEditorData(newEntry.nodes, new Map(latest.nodes.map((node) => [node.id, node]))),
     edges: newEntry.edges,
   };
 
@@ -131,35 +131,37 @@ const getEditorDataPatch = (node: ChartNode) => {
   return null;
 };
 
+const preserveNodeEditorData = (
+  node: ChartNode,
+  sourceById: ReadonlyMap<string, ChartNode>
+) => {
+  const source = sourceById.get(node.id);
+  const patch = source ? getEditorDataPatch(source) : null;
+  if (!patch) return node;
+  // Preserve structural sharing when the current editor content is already present.
+  const unchanged = "content" in patch
+    ? node.data.content === patch.content
+    : isEqual(node.data.code, patch.code);
+  return unchanged ? node : { ...node, data: { ...node.data, ...patch } };
+};
+
 const preserveEditorData = (
   targetNodes: ChartNode[],
-  sourceNodes: ChartNode[]
+  sourceById: ReadonlyMap<string, ChartNode>
 ) => {
-  const sourceById = new Map(sourceNodes.map((node) => [node.id, node]));
-
-  return targetNodes.map((node) => {
-    const sourceNode = sourceById.get(node.id);
-    const editorDataPatch = sourceNode
-      ? getEditorDataPatch(sourceNode)
-      : null;
-
-    if (!editorDataPatch) {
-      return node;
-    }
-
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        ...editorDataPatch,
-      },
-    };
+  let result = targetNodes;
+  targetNodes.forEach((node, index) => {
+    const preserved = preserveNodeEditorData(node, sourceById);
+    if (preserved === node) return;
+    if (result === targetNodes) result = targetNodes.slice();
+    result[index] = preserved;
   });
+  return result;
 };
 
 const preserveEditorDataInHistoryEntry = (
   entry: ChartHistoryEntry,
-  sourceNodes: ChartNode[]
+  sourceById: ReadonlyMap<string, ChartNode>
 ): ChartHistoryEntry => {
   switch (entry.type) {
     case "snapshot":
@@ -167,23 +169,23 @@ const preserveEditorDataInHistoryEntry = (
         ...entry,
         before: {
           ...entry.before,
-          nodes: preserveEditorData(entry.before.nodes, sourceNodes),
+          nodes: preserveEditorData(entry.before.nodes, sourceById),
         },
         after: {
           ...entry.after,
-          nodes: preserveEditorData(entry.after.nodes, sourceNodes),
+          nodes: preserveEditorData(entry.after.nodes, sourceById),
         },
       };
     case "nodes-added":
       return {
         ...entry,
-        nodes: preserveEditorData(entry.nodes, sourceNodes),
+        nodes: preserveEditorData(entry.nodes, sourceById),
       };
     case "nodes-deleted":
       return {
         ...entry,
         nodes: entry.nodes.map(({ node, index }) => ({
-          node: preserveEditorData([node], sourceNodes)[0],
+          node: preserveNodeEditorData(node, sourceById),
           index,
         })),
       };
@@ -191,8 +193,8 @@ const preserveEditorDataInHistoryEntry = (
       return {
         ...entry,
         updates: entry.updates.map(({ before, after }) => ({
-          before: preserveEditorData([before], sourceNodes)[0],
-          after: preserveEditorData([after], sourceNodes)[0],
+          before: preserveNodeEditorData(before, sourceById),
+          after: preserveNodeEditorData(after, sourceById),
         })),
       };
     default:
@@ -259,13 +261,15 @@ const isGeometryOnlySnapshotEntry = (entry: ChartHistoryEntry) => {
   }
 
   let hasLiveOnlyChange = false;
+  const afterById = new Map(entry.after.nodes.map((node) => [node.id, node]));
 
   const onlyLiveFieldsChanged = entry.before.nodes.every((beforeNode) => {
-    const afterNode = entry.after.nodes.find((node) => node.id === beforeNode.id);
+    const afterNode = afterById.get(beforeNode.id);
 
     if (!afterNode) {
       return false;
     }
+    if (beforeNode === afterNode) return true;
 
     if (
       !isEqual(
@@ -428,14 +432,13 @@ const applyUndoEntry = (
         ...present,
         nodes: insertNodesAtIndexes(present.nodes, entry.nodes),
       };
-    case "nodes-updated":
+    case "nodes-updated": {
+      const updatesById = new Map(entry.updates.map(({ before }) => [before.id, before]));
       return {
         ...present,
-        nodes: present.nodes.map((node) => {
-          const update = entry.updates.find(({ before }) => before.id === node.id);
-          return update ? update.before : node;
-        }),
+        nodes: present.nodes.map((node) => updatesById.get(node.id) ?? node),
       };
+    }
     case "edges-added": {
       const addedIds = new Set(entry.edges.map((edge) => edge.id));
       return {
@@ -448,14 +451,13 @@ const applyUndoEntry = (
         ...present,
         edges: insertEdgesAtIndexes(present.edges, entry.edges),
       };
-    case "edges-updated":
+    case "edges-updated": {
+      const updatesById = new Map(entry.updates.map(({ before }) => [before.id, before]));
       return {
         ...present,
-        edges: present.edges.map((edge) => {
-          const update = entry.updates.find(({ before }) => before.id === edge.id);
-          return update ? update.before : edge;
-        }),
+        edges: present.edges.map((edge) => updatesById.get(edge.id) ?? edge),
       };
+    }
   }
 };
 
@@ -478,14 +480,13 @@ const applyRedoEntry = (
         nodes: present.nodes.filter((node) => !deletedIds.has(node.id)),
       };
     }
-    case "nodes-updated":
+    case "nodes-updated": {
+      const updatesById = new Map(entry.updates.map(({ after }) => [after.id, after]));
       return {
         ...present,
-        nodes: present.nodes.map((node) => {
-          const update = entry.updates.find(({ after }) => after.id === node.id);
-          return update ? update.after : node;
-        }),
+        nodes: present.nodes.map((node) => updatesById.get(node.id) ?? node),
       };
+    }
     case "edges-added":
       return {
         ...present,
@@ -498,14 +499,13 @@ const applyRedoEntry = (
         edges: present.edges.filter((edge) => !deletedIds.has(edge.id)),
       };
     }
-    case "edges-updated":
+    case "edges-updated": {
+      const updatesById = new Map(entry.updates.map(({ after }) => [after.id, after]));
       return {
         ...present,
-        edges: present.edges.map((edge) => {
-          const update = entry.updates.find(({ after }) => after.id === edge.id);
-          return update ? update.after : edge;
-        }),
+        edges: present.edges.map((edge) => updatesById.get(edge.id) ?? edge),
       };
+    }
   }
 };
 
@@ -870,35 +870,20 @@ const chartSlice = createSlice({
         Object.keys(cascadeData).length > 0 && previousNode
           ? getGroupedChildIds(state.present.nodes, previousNode.id)
           : new Set<string>();
+      const updates: { before: ChartNode; after: ChartNode }[] = [];
       const updatedNodes = state.present.nodes.map((node) => {
+        let after = node;
         if (node.id === action.payload.id) {
-          return { ...node, data: { ...node.data, ...action.payload.data } };
+          after = { ...node, data: { ...node.data, ...action.payload.data } };
+        } else if (cascadedChildIds.has(node.id)) {
+          after = { ...node, data: { ...node.data, ...cascadeData } };
         }
-
-        if (cascadedChildIds.has(node.id)) {
-          return { ...node, data: { ...node.data, ...cascadeData } };
-        }
-
-        return node;
+        if (after === node || isEqual(node, after)) return node;
+        updates.push({ before: node, after });
+        return after;
       });
 
-      const nextNode = updatedNodes.find((node) => node.id === action.payload.id);
-
-      if (!previousNode || !nextNode) {
-        return;
-      }
-
-      const updates = state.present.nodes
-        .map((before) => {
-          const after = updatedNodes.find((node) => node.id === before.id);
-          return after && !isEqual(before, after) ? { before, after } : null;
-        })
-        .filter(
-          (update): update is { before: ChartNode; after: ChartNode } =>
-            update !== null
-        );
-
-      if (updates.length === 0) {
+      if (!previousNode || updates.length === 0) {
         return;
       }
 
@@ -1304,11 +1289,12 @@ const chartSlice = createSlice({
 
       if (entry) {
         const currentNodes = state.present.nodes;
-        const nextEntry = preserveEditorDataInHistoryEntry(entry, currentNodes);
+        const sourceById = new Map(currentNodes.map((node) => [node.id, node]));
+        const nextEntry = preserveEditorDataInHistoryEntry(entry, sourceById);
         const nextPresent = applyUndoEntry(nextEntry, state.present);
         state.present = {
           ...nextPresent,
-          nodes: preserveEditorData(nextPresent.nodes, currentNodes),
+          nodes: preserveEditorData(nextPresent.nodes, sourceById),
           timestamp: Date.now(),
         };
         state.future.push(nextEntry);
@@ -1320,11 +1306,12 @@ const chartSlice = createSlice({
 
       if (entry) {
         const currentNodes = state.present.nodes;
-        const nextEntry = preserveEditorDataInHistoryEntry(entry, currentNodes);
+        const sourceById = new Map(currentNodes.map((node) => [node.id, node]));
+        const nextEntry = preserveEditorDataInHistoryEntry(entry, sourceById);
         const nextPresent = applyRedoEntry(nextEntry, state.present);
         state.present = {
           ...nextPresent,
-          nodes: preserveEditorData(nextPresent.nodes, currentNodes),
+          nodes: preserveEditorData(nextPresent.nodes, sourceById),
           timestamp: Date.now(),
         };
         state.history.push(nextEntry);

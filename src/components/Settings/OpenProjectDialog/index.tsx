@@ -20,6 +20,7 @@ import { replaceChart } from "@/state/Chart/chartSlice";
 import { setManifest } from "@/state/Manifest/manifestSlice";
 import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import logo from "@/assets/logo.svg?react";
+import StateSaver from "@/components/Settings/StateSaver";
 
 type ProjectManifestItem = {
   id: string;
@@ -51,12 +52,12 @@ const OpenProjectDialog = () => {
 
   const handleLoadProject = (projectId: string) => {
     const project = loadLSJSON<(import("@/state/Project/projectSlice").ProjectState & { chart: import("@/state/Chart/chartSlice").ChartState }) | null>(projectId, null);
-    setDialogOpen(false);
     if (!project) return;
     const { chart, ...projectProps } = project;
     dispatch(setManifest(manifest));
     dispatch(updateProject(projectProps));
     dispatch(replaceChart(chart));
+    setDialogOpen(false);
   };
 
   const handleConfirmDeleteProject = () => {
@@ -130,6 +131,7 @@ const OpenProjectDialog = () => {
           </Button>
         </DialogActions>
       </Dialog>
+      {!dialogOpen ? <StateSaver /> : null}
     </>
   );
 };
