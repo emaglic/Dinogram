@@ -9,7 +9,7 @@ import {
   onSelectNode,
   selectNodes,
 } from "@/state/Chart/chartSlice";
-import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
+import { selectKeyboardKeys, selectToolMode } from "@/state/Settings/settingsSlice";
 import type { CanvasNodeProps } from "@/types/chart/nodes/props";
 import type { BaseNodeData } from "@/types/chart/nodes/base";
 
@@ -17,6 +17,7 @@ const Group = ({ id, data, selected }: CanvasNodeProps<BaseNodeData>) => {
   const dispatch = useDispatch();
   const theme = useTheme();
   const keyboardKeys = useSelector(selectKeyboardKeys);
+  const mode = useSelector(selectToolMode);
   const nodes = useSelector(selectNodes);
   const nodeGestureStartNodesRef = useRef<typeof nodes | null>(null);
 
@@ -58,7 +59,7 @@ const Group = ({ id, data, selected }: CanvasNodeProps<BaseNodeData>) => {
         pointerEvents: data?.locked ? "none" : "auto",
       }}
     >
-      {selected && !data?.locked ? (
+      {selected && !data?.locked && mode === "select" ? (
         <NodeResizer
           minWidth={80}
           minHeight={80}

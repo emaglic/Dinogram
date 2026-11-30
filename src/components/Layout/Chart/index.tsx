@@ -17,6 +17,7 @@ import { nodeTypes } from "@/components/Nodes/nodeTypes";
 import { edgeTypes } from "@/components/Edges";
 import {
   selectActiveKeyboardScope,
+  selectToolMode,
   selectDragLockAxis,
   setActiveKeyboardScope,
   setDragging,
@@ -39,6 +40,7 @@ function Chart() {
   const colorMode = mode ? mode : prefersDarkMode.toString() ? "dark" : "light";
   const dragLockAxis = useSelector(selectDragLockAxis);
   const activeKeyboardScope = useSelector(selectActiveKeyboardScope);
+  const toolMode = useSelector(selectToolMode);
 
   const [
     handleContextMenuOpen,
@@ -114,6 +116,7 @@ function Chart() {
           edgeTypes={edgeTypes}
           colorMode={colorMode}
           selectionOnDrag={true}
+          nodesDraggable={toolMode === "select"}
           selectionMode={SelectionMode.Partial}
           // Monaco's native edit context is a div, which canvas input detection misses.
           panActivationKeyCode={activeKeyboardScope ? null : "Space"}

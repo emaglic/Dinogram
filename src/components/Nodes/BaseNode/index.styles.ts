@@ -2,7 +2,6 @@ import { Theme } from "@mui/system/createTheme";
 
 const Styles = (theme: Theme) => ({
   container: (
-    rotation: number,
     selected?: boolean,
     visible?: boolean
   ) => ({
@@ -13,7 +12,6 @@ const Styles = (theme: Theme) => ({
     height: "100%",
     outline: selected ? `5px solid ${theme.palette.primary.main}` : null,
     //overflow: "hidden",
-    transform: `rotate(${rotation}deg)`,
     transformOrigin: "center center",
   }),
 });

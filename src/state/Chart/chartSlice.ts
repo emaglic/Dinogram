@@ -617,6 +617,33 @@ const chartSlice = createSlice({
     beginNodeGesture: (state) => {
       state.activeNodeGesture = true;
     },
+    previewNodeTransform: (state, action: PayloadAction<{
+      id: string; position?: { x: number; y: number }; width?: number; height?: number; rotation?: number;
+    }>) => {
+      const node = state.present.nodes.find((node) => node.id === action.payload.id);
+      if (!node) return;
+      const { position, width, height, rotation } = action.payload;
+      let changed = false;
+      if (position && (position.x !== node.position.x || position.y !== node.position.y)) {
+        node.position = position; changed = true;
+      }
+      if (width !== undefined && width !== node.width) { node.width = width; changed = true; }
+      if (height !== undefined && height !== node.height) { node.height = height; changed = true; }
+      if (rotation !== undefined && rotation !== (node.data.rotation || 0)) { node.data.rotation = rotation; changed = true; }
+      if (changed) state.present.timestamp = Date.now();
+    },
+    cancelNodeGesture: (state, action: PayloadAction<ChartNode>) => {
+      const before = action.payload;
+      const node = state.present.nodes.find((node) => node.id === before.id);
+      if (node) {
+        node.position = before.position;
+        node.width = before.width; node.height = before.height;
+        node.measured = before.measured;
+        node.data.rotation = before.data.rotation;
+        state.present.timestamp = Date.now();
+      }
+      state.activeNodeGesture = false;
+    },
     commitNodeGesture: (state, action: PayloadAction<ChartNode[]>) => {
       const beforeById = new Map(action.payload.map((node) => [node.id, node]));
       const updates = state.present.nodes
@@ -1325,6 +1352,8 @@ export const {
   onNodesChange,
   onSelectNode,
   beginNodeGesture,
+  previewNodeTransform,
+  cancelNodeGesture,
   commitNodeGesture,
   updateNodeOrder,
   createNode,

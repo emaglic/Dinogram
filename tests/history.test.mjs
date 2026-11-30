@@ -106,3 +106,47 @@ test('node history is bounded to 100 steps', () => {
   assert.equal(state.history.length, 0);
   assert.equal(state.present.nodes[0].data.rotation, 20);
 });
+
+test('rotation preview produces one history entry and undo/redo restore exact angle', () => {
+  let state = fresh();
+  const before = state.present.nodes;
+  const node = before[0];
+  const count = state.history.length;
+  state = reduce(state, actions.beginNodeGesture());
+  for (let rotation = 1; rotation <= 90; rotation++) state = reduce(state, actions.previewNodeTransform({ id: node.id, rotation }));
+  assert.equal(state.history.length, count);
+  state = reduce(state, actions.commitNodeGesture(before));
+  assert.equal(state.history.length, count + 1);
+  state = reduce(state, actions.undo());
+  assert.equal(state.present.nodes[0].data.rotation, node.data.rotation);
+  state = reduce(state, actions.redo());
+  assert.equal(state.present.nodes[0].data.rotation, 90);
+});
+
+test('clicking a rotation handle without moving creates no history step for legacy zero angles', () => {
+  let state = fresh(); const before = state.present.nodes, count = state.history.length;
+  state = reduce(state, actions.beginNodeGesture());
+  state = reduce(state, actions.previewNodeTransform({ id: before[0].id, rotation: before[0].data.rotation || 0 }));
+  state = reduce(state, actions.commitNodeGesture(before));
+  assert.equal(state.history.length, count);
+});
+
+test('canceling a transform restores geometry and keeps current text and redo history', () => {
+  let state = fresh();
+  const node = state.present.nodes.find(node => node.type === 'richText');
+  state = reduce(state, actions.updateNodeData({ id: node.id, data: { rotation: 30 } }));
+  state = reduce(state, actions.undo());
+  const before = state.present.nodes.find(item => item.id === node.id);
+  const history = state.history.length, future = state.future.length;
+  state = reduce(state, actions.beginNodeGesture());
+  state = reduce(state, actions.previewNodeTransform({ id: node.id, position: { x: 50, y: 70 }, width: 500, height: 600, rotation: 45 }));
+  state = reduce(state, actions.updateNodeDataWithoutHistory({ id: node.id, data: { content: '<p>Keep this text</p>' } }));
+  state = reduce(state, actions.cancelNodeGesture(before));
+  const restored = state.present.nodes.find(item => item.id === node.id);
+  assert.deepEqual(restored.position, before.position);
+  assert.equal(restored.width, before.width); assert.equal(restored.height, before.height);
+  assert.equal(restored.data.rotation, before.data.rotation);
+  assert.equal(restored.data.content, '<p>Keep this text</p>');
+  assert.equal(state.history.length, history); assert.equal(state.future.length, future);
+  assert.equal(state.activeNodeGesture, false);
+});

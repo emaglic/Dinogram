@@ -2,6 +2,7 @@ import { useSelector } from "react-redux";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import { Box } from "@mui/material";
+import TransformTools from "@/components/Controls/TransformTools";
 import {
   AlignTop,
   AlignBottom,
@@ -38,6 +39,7 @@ const TopControls = () => {
       <Box sx={styles.section}>
         <Undo />
         <Redo />
+        <TransformTools />
       </Box>
       {nodes.length > 1 && (
         <>

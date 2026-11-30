@@ -1,6 +1,6 @@
 import { ChartNode } from "@/types/chart/nodes";
 import { RootState } from "../store";
-import { createSlice } from "@reduxjs/toolkit";
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { ChartEdge } from "@/types/chart/edges";
 
 export type KeyboardKeyValue = 0 | 1 | 2;
@@ -8,7 +8,8 @@ interface KeyboardKeys {
   [key: string]: KeyboardKeyValue;
 }
 
-export type KeyboardScope = "richText" | "code" | "drawing" | "form" | null;
+export type KeyboardScope = "richText" | "code" | "drawing" | "form" | "transform" | null;
+export type ToolMode = "select" | "rotate";
 
 interface Clipboard {
   nodes: ChartNode[];
@@ -32,12 +33,16 @@ const initialValues = {
   } as Clipboard,
   dragLockAxis: null,
   activeKeyboardScope: null as KeyboardScope,
+  toolMode: "select" as ToolMode,
 };
 
 const settingsSlice = createSlice({
   name: "settings",
   initialState: initialValues,
   reducers: {
+    setToolMode: (state, action: PayloadAction<ToolMode>) => {
+      state.toolMode = action.payload;
+    },
     setDragging: (state, action) => {
       state.isDragging = action.payload;
     },
@@ -62,6 +67,7 @@ export type KeyboardKeysType = typeof initialValues.keyboardKeys;
 
 // Export Reducer Actions
 export const {
+  setToolMode,
   setDragging,
   setKeyboardKeys,
   setClipboard,
@@ -78,6 +84,7 @@ export const selectDragLockAxis = (state: RootState) =>
   state.settings.dragLockAxis;
 export const selectActiveKeyboardScope = (state: RootState) =>
   state.settings.activeKeyboardScope;
+export const selectToolMode = (state: RootState) => state.settings.toolMode;
 
 // Export Reducer
 export default settingsSlice.reducer;
