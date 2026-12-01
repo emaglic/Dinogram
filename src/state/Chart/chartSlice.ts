@@ -681,6 +681,8 @@ const chartSlice = createSlice({
       state.activeNodeGesture = false;
     },
     updateNodeOrder: (state, action) => {
+      // An explicit drop starts a new edit, even immediately after undo/redo.
+      state.historyLockUntil = null;
       pushToHistory(state, {
         nodes: action.payload,
         edges: state.present.edges,
@@ -1164,6 +1166,7 @@ const chartSlice = createSlice({
       state.present.timestamp = Date.now();
     },
     updateEdgeOrder: (state, action) => {
+      state.historyLockUntil = null;
       pushToHistory(state, {
         nodes: state.present.nodes,
         edges: action.payload,

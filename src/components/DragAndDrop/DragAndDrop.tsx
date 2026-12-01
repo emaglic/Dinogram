@@ -13,9 +13,10 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
+  type SortingStrategy,
 } from "@dnd-kit/sortable";
 import { Box } from "@mui/material";
-import type { DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
+import type { CollisionDetection, DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
 import type { ReactNode } from "react";
 
 const getLayerPosition = <T extends { id: UniqueIdentifier },>(items: T[], id: UniqueIdentifier) =>
@@ -26,11 +27,15 @@ const DragAndDrop = <T extends { id: UniqueIdentifier },>({
   items,
   handleDragEnd,
   hoistDraggingState,
+  collisionDetection = closestCorners,
+  sortingStrategy = verticalListSortingStrategy,
 }: {
   children: ReactNode;
   items: T[];
   handleDragEnd: (items: T[], event: DragEndEvent) => void;
   hoistDraggingState: (isDragging: boolean) => void;
+  collisionDetection?: CollisionDetection;
+  sortingStrategy?: SortingStrategy;
 }) => {
   const [isDragging, setIsDragging] = useState(false);
 
@@ -42,7 +47,7 @@ const DragAndDrop = <T extends { id: UniqueIdentifier },>({
 
     const originalPos = getLayerPosition(items, active.id);
     const newPos = getLayerPosition(items, over.id);
-    handleDragEnd(arrayMove(items, originalPos, newPos), evt);
+    handleDragEnd(newPos < 0 ? items : arrayMove(items, originalPos, newPos), evt);
   };
 
   const sensors = useSensors(
@@ -72,9 +77,10 @@ const DragAndDrop = <T extends { id: UniqueIdentifier },>({
           setIsDragging(true);
         }}
         onDragEnd={internalHandleDragEnd}
-        collisionDetection={closestCorners}
+        onDragCancel={() => setIsDragging(false)}
+        collisionDetection={collisionDetection}
       >
-        <SortableContext items={items} strategy={verticalListSortingStrategy}>
+        <SortableContext items={items} strategy={sortingStrategy}>
           {children}
         </SortableContext>
       </DndContext>

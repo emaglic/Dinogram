@@ -1,11 +1,15 @@
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import Styles from "./index.style";
 import { Box, Typography } from "@mui/material";
 import {
   selectCanGroupSelectedNodes,
   selectCanUngroupSelectedNodes,
   selectSelectedNodes,
+  selectSelectedEdges,
+  updateNodeData,
 } from "@/state/Chart/chartSlice";
+import CustomTextField from "@/components/Form/CustomComponents/CustomTextField";
+import { UpdateType } from "@/components/Form/CustomComponents/updateType";
 
 import {
   AlignTop,
@@ -26,13 +30,29 @@ import {
 
 const MultiLayerOpts = () => {
   const styles = Styles();
+  const dispatch = useDispatch();
   const nodes = useSelector(selectSelectedNodes);
+  const edges = useSelector(selectSelectedEdges);
+  const group = nodes.length === 1 && edges.length === 0 && nodes[0].type === "group" ? nodes[0] : null;
   const canGroup = useSelector(selectCanGroupSelectedNodes);
   const canUngroup = useSelector(selectCanUngroupSelectedNodes);
   const showMultiNodeTools = nodes.length > 1;
 
   return (
     <Box sx={styles.container}>
+      {group && (
+        <Box sx={styles.toolRow}>
+          <Typography>Properties</Typography>
+          <CustomTextField
+            key={group.id}
+            label="Label"
+            type="text"
+            value={group.data.label}
+            updateType={UpdateType.CHANGE}
+            updateValue={(label) => dispatch(updateNodeData({ id: group.id, data: { label: String(label) } }))}
+          />
+        </Box>
+      )}
       {(canGroup || canUngroup) && (
         <Box sx={styles.toolRow}>
           <Typography>Group</Typography>

@@ -1,5 +1,5 @@
 import type { ChartNode } from "@/types/chart/nodes";
-import { MouseEvent, useRef } from "react";
+import { MouseEvent, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { ReactFlow, Controls, Background, SelectionMode } from "@xyflow/react";
 import {
@@ -27,10 +27,15 @@ import { selectProject } from "@/state/Project/projectSlice";
 import { Box, useMediaQuery } from "@mui/material";
 import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
+import { getStackedNodes } from "@/utils/layerOrder";
 
 function Chart() {
   const dispatch = useDispatch();
   const nodes = useSelector(selectNodes);
+  const canvasNodes = useMemo(() => getStackedNodes(nodes), [nodes]);
+  // Fit existing diagrams on open, without queuing a zoom jump for an empty
+  // diagram's first insertion after the user has already panned or zoomed.
+  const [fitInitialView] = useState(() => nodes.length > 0);
   const edges = useSelector(selectEdges);
   const nodeGestureStartNodesRef = useRef<typeof nodes | null>(null);
 
@@ -110,7 +115,7 @@ function Chart() {
         }}
       >
         <ReactFlow
-          nodes={nodes}
+          nodes={canvasNodes}
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
@@ -135,7 +140,7 @@ function Chart() {
             dispatch(setDragging(false));
           }}
           onConnect={(evt) => dispatch(onConnect(evt))}
-          fitView
+          fitView={fitInitialView}
         >
           <Controls />
           <Background />

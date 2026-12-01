@@ -1,24 +1,26 @@
-import { useState, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Box } from "@mui/material";
-import Styles from "./index.style";
 import { selectEdges, updateEdgeOrder } from "@/state/Chart/chartSlice";
-import { DragAndDrop, DragAndDropItem } from "@/components/DragAndDrop";
+import InsertionList from "@/components/DragAndDrop/InsertionList";
 import EdgeLayer from "./EdgeLayer";
 import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
-import { ChartEdge } from "@/types/chart/edges";
+import type { LayerPlacement } from "@/utils/layerInsertion";
 
 const LayersPanel = () => {
   const keyboardKeys = useSelector(selectKeyboardKeys);
-  const styles = Styles();
   const dispatch = useDispatch();
   const edges = useSelector(selectEdges);
   const localLayers = useMemo(() => [...edges].reverse(), [edges]);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
 
-  const handleDragEnd = (array: ChartEdge[]) => {
-    setIsDragging(false);
+  const handleDrop = (id: string, { beforeId }: LayerPlacement) => {
+    if (beforeId === id) return;
+    const active = localLayers.find(edge => edge.id === id);
+    if (!active) return;
+    const array = localLayers.filter(edge => edge.id !== id);
+    const index = beforeId === null ? array.length : array.findIndex(edge => edge.id === beforeId);
+    if (index < 0) return;
+    array.splice(index, 0, active);
+    if (array.every((edge, index) => edge.id === localLayers[index].id)) return;
     const updatedArray = [...array].reverse().map((item, index) => {
       return { ...item, data: { ...item.data, zIndex: index } };
     });
@@ -28,23 +30,18 @@ const LayersPanel = () => {
 
 
   return (
-    <DragAndDrop
+    <InsertionList
+      label="Lines"
       items={localLayers}
-      handleDragEnd={handleDragEnd}
-      hoistDraggingState={setIsDragging}
-    >
-      <Box ref={containerRef} sx={styles.container}>
-        {localLayers.map((edge) => (
-          <DragAndDropItem key={edge.id} id={edge.id}>
+      onDrop={handleDrop}
+      getLabel={edge => edge.data.label}
+      renderItem={(edge, isDragging) =>
             <EdgeLayer
               keyboardKeys={keyboardKeys}
               edge={edge}
               isDragging={isDragging}
-            />
-          </DragAndDropItem>
-        ))}
-      </Box>
-    </DragAndDrop>
+            />}
+    />
   );
 };
 

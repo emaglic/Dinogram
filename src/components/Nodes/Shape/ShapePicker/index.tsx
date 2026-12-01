@@ -15,12 +15,14 @@ import { useSelector, useDispatch } from "react-redux";
 import { createNode } from "@/state/Chart/chartSlice";
 import getNewShapeNode from "@/base/nodes/shape";
 import { selectNodes } from "@/state/Chart/chartSlice";
+import useViewportCenteredNode from "@/hooks/useViewportCenteredNode";
 
 const ShapePicker = () => {
   const theme = useTheme();
   const styles = Styles(theme);
   const dispatch = useDispatch();
   const nodes = useSelector(selectNodes);
+  const centerNode = useViewportCenteredNode();
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const handleClose = () => {
@@ -28,7 +30,7 @@ const ShapePicker = () => {
   };
 
   const handleCreateNode = (shapeData: { key: string; label: string }) => {
-    dispatch(createNode(getNewShapeNode(nodes, shapeData)));
+    dispatch(createNode(centerNode(getNewShapeNode(nodes, shapeData))));
     setDialogOpen(false);
   };
 

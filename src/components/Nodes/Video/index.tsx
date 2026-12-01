@@ -10,6 +10,11 @@ import shapeMap from "@/map/shape-map";
 import { useSelector } from "react-redux";
 import { selectIsDragging } from "@/state/Settings/settingsSlice";
 
+// React Player 2 exposes a nested default under native CommonJS interop.
+const Player: typeof ReactPlayer = typeof ReactPlayer === "function"
+  ? ReactPlayer
+  : Reflect.get(ReactPlayer, "default");
+
 const minWidth = 10;
 const minHeight = 10;
 
@@ -45,7 +50,7 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
         }}
       >
         <Box sx={styles.videoContainer}>
-          <ReactPlayer url={data.video.src} controls style={styles.video} />
+          <Player url={data.video.src} controls style={styles.video} />
           {!data.video.src ? (
             <Box
               sx={{

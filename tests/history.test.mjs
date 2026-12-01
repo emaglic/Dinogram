@@ -33,6 +33,32 @@ const reduce = actions.default;
 const demo = JSON.parse(fs.readFileSync(new URL('../public/demo1.json', import.meta.url)));
 const fresh = () => reduce(undefined, actions.replaceChart(structuredClone(demo.chart)));
 
+test('a new element or line order immediately after undo/redo records a step and clears the old redo branch', () => {
+  for (const [key, action] of [['nodes', actions.updateNodeOrder], ['edges', actions.updateEdgeOrder]]) {
+    let state = fresh();
+    const original = state.present[key];
+    state = reduce(state, action([...original].reverse()));
+    state = reduce(state, actions.undo());
+    assert.ok(state.historyLockUntil > Date.now());
+    const replacement = [...original.slice(1), original[0]];
+    const count = state.history.length;
+    state = reduce(state, action(replacement));
+    assert.equal(state.history.length, count + 1);
+    assert.equal(state.future.length, 0);
+    assert.deepEqual(state.present[key], replacement);
+    state = reduce(state, actions.undo());
+    assert.deepEqual(state.present[key], original);
+    state = reduce(state, actions.redo());
+    assert.deepEqual(state.present[key], replacement);
+    const another = [...original.slice(2), ...original.slice(0, 2)];
+    const afterRedoCount = state.history.length;
+    state = reduce(state, action(another));
+    assert.equal(state.history.length, afterRedoCount + 1);
+    state = reduce(state, actions.undo());
+    assert.deepEqual(state.present[key], replacement);
+  }
+});
+
 test('one multi-node drag creates one history step and preserves editor content through undo/redo', () => {
   let state = fresh();
   const rich = state.present.nodes.find(node => node.type === 'richText');
