@@ -39,3 +39,15 @@ test('validation rejects broken line references, duplicate IDs and temporary med
   p=document();p.chart.nodes[0].data.image.src='blob:old-session';assert.throws(()=>validateDocument(p),/Temporary/);
   p=document();p.chart.edges=[{id:'bad',source:'img',target:'absent',data:{}}];assert.throws(()=>validateDocument(p),/endpoint/);
 });
+
+test('nested groups with affine geometry and optional backgrounds survive portable round-trip',async()=>{
+  const doc=document();
+  const groups=Array.from({length:10},(_,i)=>({...node(`g${i}`,'group',{}),...(i?{parentId:`g${i-1}`}:{})}));
+  groups[0].data.affine=[1.5,0.2,0.1,0.7];groups[0].data.rotation=37;groups[0].data.groupBackground={color:'#336699',opacity:0.25};
+  doc.chart.nodes[0].parentId='g9';doc.chart.nodes[0].data.contentScale={x:2,y:0.75};doc.chart.nodes.unshift(...groups);
+  const restored=await importProjectFile(await exportProjectFile(doc,assets()));
+  assert.deepEqual(restored.document.chart.nodes.map(({dragging,resizing,...n})=>n),doc.chart.nodes);
+  for(const bad of [()=>{groups[0].parentId='g9'},()=>{delete groups[0].parentId;doc.chart.nodes.push({...node('too-deep','group',{}),parentId:'g9'})}]){
+    bad();assert.throws(()=>validateDocument(doc),/groups|levels|cyclic/i);
+  }
+});

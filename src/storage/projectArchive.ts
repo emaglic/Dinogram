@@ -1,3 +1,5 @@
+import { validHierarchy } from "../utils/groupHierarchy.ts";
+import type { ChartNode } from "../types/chart/nodes";
 import { strFromU8, strToU8, unzip, zip, type Zippable } from "fflate";
 import { FORMAT_VERSION, MAX_ASSETS, MAX_FILE_BYTES, MAX_JSON_BYTES, MAX_PROJECT_BYTES, assertSize, type AssetInfo, type ProjectDocument, type StoredAsset } from "./types.ts";
 import { richTextAssetIds } from "./richTextAssets.ts";
@@ -21,14 +23,17 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
   requireValue(text(project.id) && idPattern.test(project.id) && text(project.name) && text(project.createdDate) && text(project.lastUpdated) && text(project.projectDescription) && ["light", "dark"].includes(String(project.mode)), "Invalid project details.");
   requireValue(Array.isArray(chart.nodes) && chart.nodes.length <= 20000 && Array.isArray(chart.edges) && chart.edges.length <= 50000 && finite(chart.timestamp), "Invalid diagram contents.");
   const ids = new Set<string>();
-  const parents = new Map<string, string>();
+
   for (const node of chart.nodes) {
     requireValue(object(node) && text(node.id) && idPattern.test(node.id) && !ids.has(node.id) && text(node.type) && nodeTypes.has(node.type), "Invalid or duplicate element.");
     ids.add(node.id);
     requireValue(object(node.position) && finite(node.position.x) && finite(node.position.y) && finite(node.width) && node.width > 0 && finite(node.height) && node.height > 0, "Invalid element geometry.");
     const data = node.data;
     requireValue(object(data) && text(data.label) && text(data.iconKey) && data.type === "node" && finite(data.zIndex) && finite(data.rotation) && typeof data.visible === "boolean" && typeof data.locked === "boolean", "Invalid element properties.");
-    if (node.parentId !== undefined) { requireValue(text(node.parentId) && node.parentId !== node.id, "Invalid group membership."); parents.set(node.id, node.parentId); }
+    if(data.affine!==undefined)requireValue(Array.isArray(data.affine)&&data.affine.length===4&&data.affine.every(finite)&&Math.abs(data.affine[0]*data.affine[3]-data.affine[1]*data.affine[2])>1e-12,"Invalid element transform.");
+    if(data.contentScale!==undefined)requireValue(object(data.contentScale)&&finite(data.contentScale.x)&&data.contentScale.x>0&&finite(data.contentScale.y)&&data.contentScale.y>0,"Invalid content scale.");
+    if(data.groupBackground!==undefined)requireValue(object(data.groupBackground)&&text(data.groupBackground.color)&&/^#[0-9a-f]{6}$/i.test(data.groupBackground.color)&&finite(data.groupBackground.opacity)&&data.groupBackground.opacity>=0&&data.groupBackground.opacity<=1,"Invalid group background.");
+    if (node.parentId !== undefined) { requireValue(text(node.parentId) && node.parentId !== node.id, "Invalid group membership."); }
     if (["image", "video", "text", "code", "drawing"].includes(node.type)) requireValue(object(data[node.type]), "Missing element content.");
     if (["shape", "text", "image", "video", "code", "drawing"].includes(node.type)) {
       requireValue(object(data.stroke) && text(data.stroke.color) && finite(data.stroke.width) && finite(data.stroke.opacity), "Invalid element appearance.");
@@ -49,7 +54,7 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
     if (node.type === "drawing") requireValue(object(data.drawing) && (data.drawing.base64 === null || text(data.drawing.base64) && data.drawing.base64.startsWith("data:image/")), "Invalid drawing contents.");
     if (node.type === "shape") requireValue(object(data.fill) && text(data.fill.color) && finite(data.fill.opacity), "Invalid shape appearance.");
   }
-  for (const [id, parent] of parents) requireValue(chart.nodes.some(n => object(n) && n.id === parent && n.type === "group") && !parents.has(parent) && id !== parent, "Unsupported group hierarchy.");
+  requireValue(validHierarchy(chart.nodes as ChartNode[]),"Groups must be acyclic and at most 10 levels deep.");
   const edgeIds = new Set<string>();
   for (const edge of chart.edges) {
     requireValue(object(edge) && text(edge.id) && idPattern.test(edge.id) && !edgeIds.has(edge.id) && text(edge.source) && ids.has(edge.source) && text(edge.target) && ids.has(edge.target), "Invalid line or endpoint.");

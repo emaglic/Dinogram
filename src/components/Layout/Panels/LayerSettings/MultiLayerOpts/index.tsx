@@ -1,6 +1,6 @@
 import { useDispatch, useSelector } from "react-redux";
 import Styles from "./index.style";
-import { Box, Typography } from "@mui/material";
+import { Box, Typography, TextField, FormControlLabel, Switch } from "@mui/material";
 import {
   selectCanGroupSelectedNodes,
   selectCanUngroupSelectedNodes,
@@ -51,6 +51,14 @@ const MultiLayerOpts = () => {
             updateType={UpdateType.CHANGE}
             updateValue={(label) => dispatch(updateNodeData({ id: group.id, data: { label: String(label) } }))}
           />
+          <FormControlLabel label="Background" control={<Switch checked={!!group.data.groupBackground}
+            onChange={(_,checked)=>dispatch(updateNodeData({id:group.id,data:{groupBackground:checked?{color:"#7cb342",opacity:0.15}:undefined}}))} />} />
+          {group.data.groupBackground && <>
+            <TextField type="color" label="Background color" value={group.data.groupBackground.color}
+              onChange={e=>dispatch(updateNodeData({id:group.id,data:{groupBackground:{...group.data.groupBackground,color:e.target.value}}}))} />
+            <TextField type="number" label="Opacity (%)" value={Math.round(group.data.groupBackground.opacity*100)}
+              slotProps={{htmlInput:{min:0,max:100}}} onChange={e=>dispatch(updateNodeData({id:group.id,data:{groupBackground:{...group.data.groupBackground,opacity:Math.max(0,Math.min(100,Number(e.target.value)))/100}}}))} />
+          </>}
         </Box>
       )}
       {(canGroup || canUngroup) && (

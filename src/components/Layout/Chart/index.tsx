@@ -1,14 +1,18 @@
+import SelectionTransformControls from "./SelectionTransformControls";
+import { projectCanvasNodes, worldMatrices, inverse } from "@/utils/affine";
+import { selectionTarget } from "@/utils/groupHierarchy";
 import type { ChartNode } from "@/types/chart/nodes";
 import { MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import type { RootState } from "@/state/store";
 import { flushPendingEdits } from "@/storage/pendingEdits";
-import { ReactFlow, Controls, Background, SelectionMode } from "@xyflow/react";
+import { ReactFlow, Controls, Background, SelectionMode, type NodeChange } from "@xyflow/react";
 import {
   onNodesChange,
   onEdgesChange,
   onConnect,
   selectNodes,
+  selectNodeIds,
   selectEdges,
   beginNodeGesture,
   commitNodeGesture,
@@ -20,6 +24,8 @@ import { edgeTypes } from "@/components/Edges";
 import {
   selectActiveKeyboardScope,
   selectToolMode,
+  selectEnteredGroup,
+  setEnteredGroup,
   selectDragLockAxis,
   setActiveKeyboardScope,
   setDragging,
@@ -29,23 +35,17 @@ import { selectProject } from "@/state/Project/projectSlice";
 import { Box, useMediaQuery } from "@mui/material";
 import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
-import { getStackedNodes } from "@/utils/layerOrder";
+
 import CanvasFileInput from "@/components/ProjectFiles/CanvasFileInput";
 import "./selection.css";
-
-const editorDragNodes = new WeakMap<ChartNode, ChartNode>();
-function withEditorDragHandle(node: ChartNode) {
-  if (node.type !== "richText" && node.type !== "code") return node;
-  let projected = editorDragNodes.get(node);
-  if (!projected) { projected = { ...node, dragHandle: ".editor-drag-handle" }; editorDragNodes.set(node, projected); }
-  return projected;
-}
 
 function Chart() {
   const dispatch = useDispatch();
   const store = useStore<RootState>();
   const nodes = useSelector(selectNodes);
-  const canvasNodes = useMemo(() => getStackedNodes(nodes).map(withEditorDragHandle), [nodes]);
+  const canvasNodes = useMemo(() => projectCanvasNodes(nodes), [nodes]);
+  const enteredGroup=useSelector(selectEnteredGroup);
+  useEffect(()=>{if(enteredGroup&&!nodes.some(n=>n.id===enteredGroup&&n.type==="group"))dispatch(setEnteredGroup(null));},[enteredGroup,nodes,dispatch]);
   // Fit existing diagrams on open, without queuing a zoom jump for an empty
   // diagram's first insertion after the user has already panned or zoomed.
   const [fitInitialView] = useState(() => nodes.length > 0);
@@ -158,7 +158,32 @@ function Chart() {
   return (
     <>
       <CanvasFileInput><Box sx={{ height: "100%" }}
+        onMouseDownCapture={event=>{
+          if(event.button!==0||!(event.target instanceof Element))return;
+          const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");
+          if(!raw)return;
+          const target=selectionTarget(nodes,raw,enteredGroup);
+          if(target===raw)return;
+          event.preventDefault();event.stopPropagation();
+          const ids=event.shiftKey||event.ctrlKey||event.metaKey?nodes.filter(n=>n.selected).map(n=>n.id):[];
+          dispatch(selectNodeIds([...new Set([...ids,target])]));
+          const element=event.currentTarget.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target)}"]`);
+          element?.dispatchEvent(new window.MouseEvent("mousedown",{bubbles:true,cancelable:true,view:window,button:0,buttons:1,clientX:event.clientX,clientY:event.clientY,shiftKey:event.shiftKey,ctrlKey:event.ctrlKey,metaKey:event.metaKey}));
+        }}
+        onDoubleClickCapture={event=>{
+          if(!(event.target instanceof Element))return;
+          const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");if(!raw)return;
+          const target=selectionTarget(nodes,raw,enteredGroup),group=nodes.find(n=>n.id===target&&n.type==="group");
+          if(!group)return;
+          event.preventDefault();event.stopPropagation();dispatch(setEnteredGroup(group.id));
+          const child=raw!==group.id?selectionTarget(nodes,raw,group.id):nodes.find(n=>n.parentId===group.id)?.id;
+          dispatch(selectNodeIds(child?[child]:[]));
+        }}
         onPointerDownCapture={event => {
+          if(event.button===0&&event.target instanceof Element){
+            const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");
+            if(raw&&selectionTarget(nodes,raw,enteredGroup)!==raw)event.preventDefault();
+          }
           if (event.button !== 0 || !event.shiftKey || !(event.target instanceof Element)) return;
           if (event.target.closest('input,textarea,select,[contenteditable="true"],.monaco-editor,.editor-drag-handle')) return;
           beginCanvasGesture();
@@ -166,7 +191,9 @@ function Chart() {
         onContextMenu={(evt: MouseEvent<HTMLElement>): void => {
           evt.preventDefault();
           const id = evt.target instanceof Element ? evt.target.closest(".react-flow__node")?.getAttribute("data-id") : null;
-          handleContextMenuOpen(evt, nodes.find(node => node.id === id));
+          const target=id?selectionTarget(nodes,id,enteredGroup):null;
+          if(target&&!nodes.find(n=>n.id===target)?.selected)dispatch(selectNodeIds([target]));
+          handleContextMenuOpen(evt, nodes.find(node => node.id === target));
         }}
       >
         <ReactFlow
@@ -175,6 +202,7 @@ function Chart() {
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           colorMode={colorMode}
+          deleteKeyCode={null}
           selectionOnDrag={true}
           onSelectionStart={() => { clearActiveEditorScope(); beginCanvasGesture(); }}
           onSelectionEnd={endCanvasGesture}
@@ -182,8 +210,27 @@ function Chart() {
           selectionMode={SelectionMode.Partial}
           // Monaco's native edit context is a div, which canvas input detection misses.
           panActivationKeyCode={activeKeyboardScope ? null : "Space"}
-          onPaneClick={clearActiveEditorScope}
-          onNodesChange={(evt) => dispatch(onNodesChange([evt, dragLockAxis]))}
+          onPaneClick={() => {clearActiveEditorScope();dispatch(setEnteredGroup(null));}}
+          onNodesChange={(changes) => {
+            const worlds=worldMatrices(nodes);
+            const mapped=changes.flatMap<NodeChange<ChartNode>>(change=>{
+              if(change.type==="dimensions")return [];
+              if(change.type==="select")return [{...change,id:selectionTarget(nodes,change.id,enteredGroup)}];
+              if(change.type==="position"&&change.position){
+                const n=nodes.find(n=>n.id===change.id),projected=canvasNodes.find(n=>n.id===change.id);
+                if(!n||!projected)return [];
+                // A selected ancestor already moves its subtree.
+                let parent=n.parentId;while(parent){const p=nodes.find(n=>n.id===parent);if(p?.selected)return [];parent=p?.parentId;}
+                const dx=change.position.x-projected.position.x,dy=change.position.y-projected.position.y;
+                const m=n.parentId?inverse(worlds.get(n.parentId)!):[1,0,0,1,0,0];
+                return [{...change,position:{x:n.position.x+m[0]*dx+m[2]*dy,y:n.position.y+m[1]*dx+m[3]*dy}}];
+              }
+              return [change];
+            });
+            const selection=new Map<string,boolean>();
+            for(const change of mapped)if(change.type==="select")selection.set(change.id,(selection.get(change.id)??false)||change.selected);
+            if(mapped.length)dispatch(onNodesChange([[...mapped.filter(c=>c.type!=="select"),...Array.from(selection,([id,selected])=>({type:"select" as const,id,selected}))],dragLockAxis]));
+          }}
           onEdgesChange={(evt) => dispatch(onEdgesChange(evt))}
           onNodeDragStart={(evt) => {
             onNodeDragStart(evt);
@@ -199,6 +246,7 @@ function Chart() {
           onConnect={(evt) => dispatch(onConnect(evt))}
           fitView={fitInitialView}
         >
+          <SelectionTransformControls />
           <Controls />
           <Background />
         </ReactFlow>

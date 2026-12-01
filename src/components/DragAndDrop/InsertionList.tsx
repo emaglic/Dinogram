@@ -27,8 +27,9 @@ function StationaryRow({ id, children, register, pending }: {
 const stationaryRows = () => null;
 
 /** Shared stationary destinations and exact insertion feedback for both sidebar lists. */
-export default function InsertionList<T extends ListItem>({ items, expandedIds, onExpand, onDrop, renderItem, getLabel, label }: {
+export default function InsertionList<T extends ListItem>({ items, expandedIds, onExpand, onDrop, renderItem, getLabel, label, canDrop }: {
   items: T[];
+  canDrop?: (id:string,placement:LayerPlacement)=>boolean;
   expandedIds?: Set<string>;
   onExpand?: (id: string) => void;
   onDrop: (id: string, placement: LayerPlacement) => void;
@@ -62,9 +63,11 @@ export default function InsertionList<T extends ListItem>({ items, expandedIds, 
     });
     const active = items.find(item => item.id === current.id);
     const result = projectLayerInsertion(rows, { id: current.id, isGroup: active?.isGroup }, current.point);
+    if(result.placement&&canDrop&&!canDrop(current.id,result.placement))return noInsertion;
+    if(result.hoverGroupId&&canDrop&&!canDrop(current.id,{parentId:result.hoverGroupId,beforeId:null}))return noInsertion;
     // Arrow-key sorting retains membership; grouping controls remain available.
     return current.keyboard && result.placement && result.placement.parentId !== (active?.parentId ?? null) ? noInsertion : result;
-  }, [entries, items]);
+  }, [entries, items, canDrop]);
 
   const refresh = useCallback(() => {
     const next = calculate();

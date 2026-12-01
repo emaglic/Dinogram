@@ -1,3 +1,5 @@
+import { groupSelectedNodes, ungroupSelectedNodes, selectNodeIds, selectNodes, selectCanGroupSelectedNodes, selectCanUngroupSelectedNodes } from "@/state/Chart/chartSlice";
+import { selectEnteredGroup, setEnteredGroup } from "@/state/Settings/settingsSlice";
 import { useEffect } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import type { RootState } from "@/state/store";
@@ -39,6 +41,21 @@ const KeyboardEvents = () => {
 
   useEffect(() => {
     const historyKey = (event: KeyboardEvent) => {
+      if(!selectActiveKeyboardScope(store.getState())&&!isEditableElementActive()&&!event.altKey){
+        const key=event.key.toLowerCase(),state=store.getState(),nodes=selectNodes(state),selected=nodes.filter(n=>n.selected),scope=selectEnteredGroup(state);
+        if(key==="backspace"&&!event.ctrlKey&&!event.metaKey){event.preventDefault();dispatch(deleteNodes());dispatch(deleteEdges());return;}
+        if((event.ctrlKey||event.metaKey)&&key==="g"){
+          event.preventDefault();event.stopPropagation();
+          if(event.shiftKey?selectCanUngroupSelectedNodes(state):selectCanGroupSelectedNodes(state))dispatch(event.shiftKey?ungroupSelectedNodes():groupSelectedNodes());return;
+        }
+        if(!event.ctrlKey&&!event.metaKey&&(key==="enter"||key==="escape")){
+          if(key==="enter"&&!event.shiftKey&&selected.length===1&&selected[0].type==="group"){
+            dispatch(setEnteredGroup(selected[0].id));const child=nodes.find(n=>n.parentId===selected[0].id);dispatch(selectNodeIds(child?[child.id]:[]));
+          }else if(scope){const group=nodes.find(n=>n.id===scope);dispatch(setEnteredGroup(group?.parentId??null));dispatch(selectNodeIds(group?[group.id]:[]));}
+          else if(key==="escape")dispatch(selectNodeIds([]));else return;
+          event.preventDefault();event.stopPropagation();return;
+        }
+      }
       if ((!event.ctrlKey && !event.metaKey) || event.altKey || selectActiveKeyboardScope(store.getState()) || isEditableElementActive()) return;
       const key = event.key.toLowerCase();
       if (key !== "z" && key !== "y") return;

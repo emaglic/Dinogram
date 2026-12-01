@@ -37,12 +37,12 @@ test('insertion removes a member directly before or after its group and transfer
   }
 });
 
-test('insertion supports empty groups, keeps group blocks and rejects invalid/nested/no-op destinations', () => {
+test('insertion supports empty groups, keeps group blocks and rejects invalid/no-op destinations', () => {
   const before = [...fixture(), item('empty', undefined, 'group')];
   assert.equal(placeLayer(before, 'outside', { parentId: 'empty', beforeId: null }).find(n => n.id === 'outside').parentId, 'empty');
   const moved = placeLayer(before, 'g', { parentId: null, beforeId: 'h' });
   assert.deepEqual(ids(moved).slice(moved.findIndex(n => n.id === 'g'), moved.findIndex(n => n.id === 'g') + 3), ['g', 'a', 'b']);
-  for (const [id, parentId, beforeId] of [['g', 'h', null], ['outside', 'missing', null], ['outside', 'g', 'c'], ['outside', null, 'outside'], ['a', 'g', null], ['b', 'g', 'a']]) {
+  for (const [id, parentId, beforeId] of [['outside', 'missing', null], ['outside', 'g', 'c'], ['outside', null, 'outside'], ['a', 'g', null], ['b', 'g', 'a']]) {
     assert.equal(placeLayer(before, id, { parentId, beforeId }), before);
   }
 });
@@ -88,10 +88,10 @@ test('explicit transfer and move-out targets preserve canvas positions and all o
   assert.equal(outside.find(n => n.id === 'b').parentId, 'g');
 });
 
-test('moving a group keeps its children together and cannot nest it through a membership target', () => {
+test('moving a group keeps its children together and supports an explicit nested target', () => {
   const before = fixture(), after = reorderLayers(before, 'g', 'h', true);
   assert.deepEqual(ids(after), ['outside', 'h', 'c', 'g', 'a', 'b']);
-  assert.equal(reorderLayers(before, 'g', 'drop-target', false, 'h'), before);
+  assert.equal(reorderLayers(before, 'g', 'drop-target', false, 'h').find(n=>n.id==='g').parentId,'h');
 });
 
 test('canvas stacking follows list order across groups and after insertion/deletion, without mutating saved nodes', () => {

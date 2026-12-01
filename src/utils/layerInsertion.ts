@@ -34,39 +34,21 @@ export function projectLayerInsertion(
   const index = rows.findIndex(row => point.y < row.bottom);
   const row = rows[index < 0 ? rows.length - 1 : index];
   const before = point.y < (row.top + row.bottom) / 2;
-  const roots = rows.filter(item => !item.parentId);
-  const rootId = row.parentId ?? row.id;
-  const rootIndex = roots.findIndex(item => item.id === rootId);
-  const root = roots[rootIndex];
-  if (!root) return noInsertion;
-  const inside = !active.isGroup && point.x >= row.left + LAYER_INDENT + 8;
-  const insert = (parentId: string | null, beforeId: string | null, anchor: InsertionRow, edge: "top" | "bottom", depth: number): InsertionProjection => ({
-    placement: { parentId, beforeId }, line: { rowId: anchor.id, edge, depth }, hoverGroupId: null,
-  });
-  const outside = (above: boolean) => {
-    const block = rows.filter(item => item.id === rootId || item.parentId === rootId);
-    return above
-      ? insert(null, rootId, root, "top", 0)
-      : insert(null, roots[rootIndex + 1]?.id ?? null, block[block.length - 1], "bottom", 0);
-  };
-
-  if (row.isGroup) {
-    if (active.id === row.id) return noInsertion;
-    const fraction = (point.y - row.top) / (row.bottom - row.top);
-    if (!row.expanded && inside && fraction >= 0.25 && fraction <= 0.75) {
-      return { placement: null, line: null, hoverGroupId: row.id };
-    }
-    if (row.expanded && inside && fraction >= 0.25) {
-      const firstChild = rows.find(item => item.parentId === row.id && !item.empty);
-      return insert(row.id, firstChild?.id ?? null, row, "bottom", 1);
-    }
-    return outside(before);
+  const byId=new Map(rows.map(r=>[r.id,r]));
+  const depth=(r:InsertionRow):number=>r.parentId&&byId.has(r.parentId)?1+depth(byId.get(r.parentId)!):0;
+  const descendant=(r:InsertionRow,id:string):boolean=>r.parentId===id||!!(r.parentId&&byId.has(r.parentId)&&descendant(byId.get(r.parentId)!,id));
+  if(row.id===active.id||descendant(row,active.id))return noInsertion;
+  const inside=point.x>=row.left+(depth(row)+1)*LAYER_INDENT+8;
+  const insert=(parentId:string|null,beforeId:string|null,anchor:InsertionRow,edge:"top"|"bottom",level:number):InsertionProjection=>({placement:{parentId,beforeId},line:{rowId:anchor.id,edge,depth:level},hoverGroupId:null});
+  if(row.isGroup&&inside){
+    const fraction=(point.y-row.top)/(row.bottom-row.top);
+    if(!row.expanded&&fraction>=0.25&&fraction<=0.75)return {placement:null,line:null,hoverGroupId:row.id};
+    if(row.expanded&&fraction>=0.25)return insert(row.id,rows.find(r=>r.parentId===row.id&&!r.empty)?.id??null,row,"bottom",depth(row)+1);
   }
-  if (row.parentId && inside) {
-    if (row.empty) return insert(row.parentId, null, row, "top", 1);
-    const siblings = rows.filter(item => item.parentId === row.parentId && !item.empty);
-    const next = siblings[siblings.findIndex(item => item.id === row.id) + 1];
-    return insert(row.parentId, before ? row.id : next?.id ?? null, row, before ? "top" : "bottom", 1);
-  }
-  return outside(before);
+  let anchor=row;
+  while(anchor.parentId&&byId.has(anchor.parentId)&&point.x<row.left+(depth(anchor))*LAYER_INDENT+8)anchor=byId.get(anchor.parentId)!;
+  if(anchor.empty)return insert(anchor.parentId,null,anchor,"top",depth(anchor));
+  const siblings=rows.filter(r=>r.parentId===anchor.parentId&&!r.empty),next=siblings[siblings.findIndex(r=>r.id===anchor.id)+1];
+  const block=rows.filter(r=>r.id===anchor.id||descendant(r,anchor.id));
+  return insert(anchor.parentId,before?anchor.id:next?.id??null,before?anchor:block[block.length-1],before?"top":"bottom",depth(anchor));
 }

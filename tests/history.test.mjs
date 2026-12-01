@@ -23,7 +23,7 @@ function load(file) {
     if (spec === 'uuid') return { v4: () => `history-test-${++sequence}` };
     if (!spec.startsWith('@/') && !spec.startsWith('.')) return require(spec);
     const base = spec.startsWith('@/') ? path.join(sourceRoot, spec.slice(2)) : path.resolve(path.dirname(file), spec);
-    return load([base + '.ts', base + '.tsx', base + '/index.ts'].find(file => fs.existsSync(file)));
+    return load([base, base + '.ts', base + '.tsx', base + '/index.ts'].find(file => fs.existsSync(file) && fs.statSync(file).isFile()));
   };
   new Function('require', 'module', 'exports', code)(resolve, module, module.exports);
   return module.exports;
@@ -311,4 +311,40 @@ test('fitted group snapshots preserve newer rich text on undo and redo', () => {
   state = reduce(state, actions.redo());
   assert.equal(state.present.nodes.find(n => n.id === 'a').data.content, '<p>Keep new writing</p>');
   assert.equal(state.present.nodes.find(n => n.id === 'a').data.rotation, 45);
+});
+
+const affine = load(path.join(sourceRoot, 'utils/affine.ts'));
+test('nested grouping, transformed ungroup, duplication and deletion retain complete undoable subtrees', () => {
+  let state=groupFixture();
+  state=reduce(state,actions.selectNodeIds(['group']));
+  const outside={...structuredClone(state.present.nodes.find(n=>n.id==='b')),id:'outside',parentId:undefined,selected:true,position:{x:700,y:500}};
+  state=reduce(state,actions.createNode(outside));
+  state=reduce(state,actions.selectNodeIds(['group','outside']));
+  state=reduce(state,actions.groupSelectedNodes());
+  const outer=state.present.nodes.find(n=>n.selected);assert.equal(outer.type,'group');assert.equal(state.present.nodes.find(n=>n.id==='group').parentId,outer.id);
+  const before=state.present.nodes,count=state.history.length;
+  state=reduce(state,actions.beginNodeGesture());
+  state=reduce(state,actions.previewSelectionTransform(affine.transformSelection(before,[1.8,0,0,0.6,20,40],true)));
+  state=reduce(state,actions.commitNodeGesture(before));const after=state.present.nodes;
+  assert.equal(state.history.length,count+1);
+  state=reduce(state,actions.undo());assert.deepEqual(state.present.nodes,before);
+  state=reduce(state,actions.redo());assert.deepEqual(state.present.nodes,after);
+  const worlds=affine.worldMatrices(after);
+  state=reduce(state,actions.ungroupSelectedNodes());
+  const next=affine.worldMatrices(state.present.nodes);
+  for(const id of ['a','b','group','outside'])worlds.get(id).forEach((v,i)=>assert.ok(Math.abs(v-next.get(id)[i])<1e-7));
+  state=reduce(state,actions.selectNodeIds(['group']));const original=state.present.nodes;
+  state={...state,historyLockUntil:null};
+  state=reduce(state,actions.duplicateNodes([state.present.nodes.find(n=>n.id==='group')]));
+  const copy=state.present.nodes.find(n=>n.selected);assert.equal(copy.type,'group');
+  assert.equal(state.present.nodes.filter(n=>n.parentId===copy.id).length,2);
+  state=reduce(state,actions.undo());assert.deepEqual(state.present.nodes,original);
+});
+
+test('deleting a group removes descendant connection endpoints and undo restores the complete project',()=>{
+  let state=groupFixture();const edge={...structuredClone(demo.chart.edges[0]),id:'linked',source:'a',target:'b'};
+  state=reduce(state,actions.replaceChart({...state.present,edges:[edge]}));const before=state.present;
+  state=reduce(state,actions.deleteNodes([state.present.nodes.find(n=>n.id==='group')]));
+  assert.equal(state.present.nodes.length,0);assert.equal(state.present.edges.length,0);
+  state=reduce(state,actions.undo());assert.deepEqual(state.present.nodes,before.nodes);assert.deepEqual(state.present.edges,before.edges);
 });

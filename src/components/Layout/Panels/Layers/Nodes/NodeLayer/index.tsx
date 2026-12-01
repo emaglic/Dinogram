@@ -17,7 +17,7 @@ import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import { deleteNodes } from "@/state/Chart/chartSlice";
 import constrainText from "@/utils/constrainText";
 import { ChartNode } from "@/types/chart/nodes";
-import { KeyboardKeysType } from "@/state/Settings/settingsSlice";
+import { setEnteredGroup, KeyboardKeysType } from "@/state/Settings/settingsSlice";
 
 interface Props {
   node: ChartNode;
@@ -45,6 +45,7 @@ const NodeLayer = ({
   const styles = Styles(theme);
 
   const handleSelected = () => {
+    dispatch(setEnteredGroup(node.parentId??null));
     dispatch(onSelectNode({ id: node.id, keyboardKeys }));
   };
 

@@ -40,27 +40,13 @@ const LayersPanel = () => {
     return getTopLevelNodes(localNodes).reverse();
   }, [localNodes]);
 
-  const visibleLayerItems = useMemo(
-    () =>
-      topLevelLayerNodes.flatMap((node) => {
-        const children = childrenByParent.get(node.id) ?? [];
-        const layerItem = { id: node.id, node, depth: 0, isGroup: isGroupNode(node) };
-
-        if (!isGroupNode(node) || !expandedGroupIds.has(node.id)) {
-          return [layerItem];
-        }
-
-        return [
-          layerItem,
-          ...children
-            .slice()
-            .reverse()
-            .map((child) => ({ id: child.id, parentId: node.id, node: child, depth: 1, isGroup: false })),
-        ];
-      }),
-    [childrenByParent, expandedGroupIds, topLevelLayerNodes]
-  );
-
+  const visibleLayerItems = useMemo(() => {
+    const walk=(items:ChartNode[],depth:number):{id:string;parentId?:string;node:ChartNode;depth:number;isGroup:boolean}[] => items.flatMap(node=>[
+      {id:node.id,parentId:node.parentId,node,depth,isGroup:isGroupNode(node)},
+      ...(isGroupNode(node)&&expandedGroupIds.has(node.id)?walk((childrenByParent.get(node.id)??[]).slice().reverse(),depth+1):[])
+    ]);
+    return walk(topLevelLayerNodes,0);
+  },[childrenByParent,expandedGroupIds,topLevelLayerNodes]);
   const handleDrop = (activeId: string, placement: LayerPlacement) => {
     const updated = placeLayer(localNodes, activeId, placement);
     if (updated === localNodes) return;
@@ -90,6 +76,7 @@ const LayersPanel = () => {
         payload={contextMenuPayload}
       />
       <InsertionList
+        canDrop={(id,placement)=>placeLayer(localNodes,id,placement)!==localNodes}
         label="Elements"
         items={visibleLayerItems}
         expandedIds={expandedGroupIds}

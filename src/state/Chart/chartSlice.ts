@@ -1,3 +1,5 @@
+import { canGroup, reparentNode, treeOrder } from "@/utils/groupHierarchy";
+import { identity, multiply, translate, withMatrix, worldMatrices, selectionRoots } from "@/utils/affine";
 import {
   createSelector,
   createSlice,
@@ -11,7 +13,7 @@ import getNewChart from "@/base/chart";
 import { isEqual } from "lodash";
 import getBaseEdge from "@/base/edges/baseEdge";
 import { v4 as uuidv4 } from "uuid";
-import { fitGroupBounds, GROUP_PADDING } from "@/utils/groupBounds";
+import { getGroupBounds, fitGroupBounds } from "@/utils/groupBounds";
 import {
   handleDragLockAxis,
   handleUpdateDimensions
@@ -227,7 +229,8 @@ const hasNodeGeometryChanged = (before: ChartNode, after: ChartNode) =>
   before.position.y !== after.position.y ||
   before.width !== after.width ||
   before.height !== after.height ||
-  before.data?.rotation !== after.data?.rotation;
+  before.data?.rotation !== after.data?.rotation ||
+  !isEqual(before.data.affine,after.data.affine) || !isEqual(before.data.contentScale,after.data.contentScale);
 
 const stripNodeLiveOnlyFields = (node: ChartNode) => {
   const strippedNode: Partial<ChartNode> & { positionAbsolute?: unknown } = { ...node };
@@ -302,19 +305,6 @@ const pruneTrailingGeometrySnapshots = (state: ChartHistoryState) => {
 };
 
 const isGroupNode = (node: ChartNode) => node.type === "group";
-
-const isGroupableNode = (node: ChartNode) =>
-  node.selected &&
-  !isGroupNode(node) &&
-  !node.parentId &&
-  node.data.visible &&
-  !node.data.locked;
-
-const getNodeWidth = (node: ChartNode) =>
-  node.width ?? node.measured?.width ?? 0;
-
-const getNodeHeight = (node: ChartNode) =>
-  node.height ?? node.measured?.height ?? 0;
 
 const createGroupNode = (
   nodes: ChartNode[],
@@ -614,6 +604,19 @@ const chartSlice = createSlice({
       state.present.edges = updatedEdges;
       state.present.timestamp = Date.now();
     },
+    selectNodeIds: (state, action: PayloadAction<string[]>) => {
+      const ids=new Set(action.payload);
+      state.present.nodes=state.present.nodes.map(n=>n.selected===ids.has(n.id)?n:{...n,selected:ids.has(n.id)});
+      state.present.edges=state.present.edges.map(e=>e.selected?{...e,selected:false}:e);
+    },
+    previewSelectionTransform: (state, action: PayloadAction<ChartNode[]>) => {
+      state.present.nodes=preserveEditorData(action.payload,new Map(state.present.nodes.map(n=>[n.id,n])));
+      state.present.timestamp=Date.now();
+    },
+    cancelSelectionTransform: (state, action: PayloadAction<ChartNode[]>) => {
+      state.present.nodes=preserveEditorData(action.payload,new Map(state.present.nodes.map(n=>[n.id,n])));
+      state.activeNodeGesture=false;
+    },
     beginNodeGesture: (state) => {
       state.activeNodeGesture = true;
     },
@@ -761,44 +764,23 @@ const chartSlice = createSlice({
         position: { x: number; y: number };
       }>
     ) => {
-      // Deselect all current nodes.
-      let updatedNodes = state.present.nodes.map(
-        (node) => ({
-          ...node,
-          selected: false,
-        })
-      );
-
-      const { nodes, position } = action.payload;
-
-      if (nodes && nodes.length > 0) {
-        // Determine the minimum x and y values among the nodes to be pasted.
-        const minX = Math.min(...nodes.map((node) => node.position.x));
-        const minY = Math.min(...nodes.map((node) => node.position.y));
-
-        const newNodes = nodes.map((node, index) => {
-          const offsetX = node.position.x - minX;
-          const offsetY = node.position.y - minY;
-
-          return {
-            ...node,
-            id: uuidv4(), // Generate a new id for the pasted node.
-            selected: true,
-            // Calculate the new position so that the first node's offset is (0,0)
-            // and other nodes keep their spacing, scaled by a factor of 2.
-            position: {
-              x: position.x + offsetX,
-              y: position.y + offsetY,
-            },
-            data: {
-              ...node.data,
-              label: `${node.data.label}`,
-              zIndex: updatedNodes.length + index,
-            },
-          };
-        });
-        updatedNodes = [...updatedNodes, ...newNodes];
-      }
+      const {nodes,position}=action.payload;
+      if(!nodes.length)return;
+      const sourceIds=includeGroupedChildIds(state.present.nodes,new Set(nodes.map(n=>n.id)));
+      const byId=new Map([...state.present.nodes.filter(n=>sourceIds.has(n.id)),...nodes].map(n=>[n.id,n]));
+      const source=[...byId.values()],ids=new Set(source.map(n=>n.id)),worlds=worldMatrices(state.present.nodes);
+      const roots=source.filter(n=>!n.parentId||!ids.has(n.parentId));
+      const matrices=new Map(roots.map(n=>[n.id,worlds.get(n.id)??worldMatrices(source).get(n.id)??identity]));
+      const minX=Math.min(...roots.map(n=>matrices.get(n.id)![4])),minY=Math.min(...roots.map(n=>matrices.get(n.id)![5]));
+      const mapping=new Map(source.map(n=>[n.id,uuidv4()]));
+      const copies=source.map(n=>{
+        const isRoot=!n.parentId||!ids.has(n.parentId);
+        const copy=isRoot?withMatrix(n,multiply(translate(position.x-minX,position.y-minY),matrices.get(n.id)!)):{...n};
+        delete copy.parentId;delete copy.extent;delete copy.expandParent;
+        if(!isRoot&&n.parentId)copy.parentId=mapping.get(n.parentId);
+        return {...copy,id:mapping.get(n.id)!,selected:isRoot};
+      });
+      const updatedNodes=treeOrder([...state.present.nodes.map(n=>({...n,selected:false})),...copies]);
 
       pushToHistory(state, {
         nodes: updatedNodes,
@@ -807,37 +789,16 @@ const chartSlice = createSlice({
     },
 
     duplicateNodes: (state, action: PayloadAction<ChartNode[]>) => {
-      console.log("action.payload: ", action.payload);
-      let updatedNodes = state.present.nodes.map(
-        (node) => ({
-          ...node,
-          selected: false,
-        })
-      );
+      const ids=includeGroupedChildIds(state.present.nodes,new Set(action.payload.map(n=>n.id)));
+      const source=state.present.nodes.filter(n=>ids.has(n.id)), mapping=new Map(source.map(n=>[n.id,uuidv4()]));
+      const newNodes=source.map(n=>({...n,id:mapping.get(n.id)!,selected:!n.parentId||!ids.has(n.parentId),
+        parentId:n.parentId?mapping.get(n.parentId)??n.parentId:undefined,
+        position:n.parentId&&ids.has(n.parentId)?n.position:{x:n.position.x+10,y:n.position.y+10}}));
+      const updatedNodes=treeOrder([...state.present.nodes.map(n=>({...n,selected:false})),...newNodes]);
 
-      if (action.payload) {
-        const newNodes = action.payload.map((node, index) => {
-          return {
-            ...node,
-            id: uuidv4(),
-            selected: true,
-            position: {
-              ...node.position,
-              x: node.position.x + 10,
-              y: node.position.y + 10,
-            },
-            data: {
-              ...node.data,
-              label: `${node.data.label}`,
-              zIndex: updatedNodes.length + index,
-            },
-          };
-        });
-        updatedNodes = [...updatedNodes, ...newNodes];
-      }
       pushToHistory(state, {
         nodes: updatedNodes,
-        edges: state.present.edges,
+        edges: [...state.present.edges,...state.present.edges.filter(e=>mapping.has(e.source)&&mapping.has(e.target)).map(e=>({...e,id:uuidv4(),source:mapping.get(e.source)!,target:mapping.get(e.target)!,selected:false}))],
       });
     },
     deleteNodes: {
@@ -870,20 +831,13 @@ const chartSlice = createSlice({
           );
         }
 
-        const deletedNodes = state.present.nodes
-          .map((node, index) => ({ node, index }))
-          .filter(({ node }) => deletedNodeIds.has(node.id));
+        const deletedNodes = state.present.nodes.map((node,index)=>({node,index})).filter(({node})=>deletedNodeIds.has(node.id));
+        if(!deletedNodes.length)return;
+        const timestamp=Date.now();
+        const edges=state.present.edges.filter(e=>!deletedNodeIds.has(e.source)&&!deletedNodeIds.has(e.target));
+        const nextPresent={nodes:updatedNodes,edges,timestamp};
+        pushHistoryEntry(state,edges.length!==state.present.edges.length?{type:"snapshot",before:state.present,after:nextPresent,timestamp}:{type:"nodes-deleted",nodes:deletedNodes,timestamp},nextPresent);
 
-        const timestamp = Date.now();
-        pushHistoryEntry(state, {
-          type: "nodes-deleted",
-          nodes: deletedNodes,
-          timestamp,
-        }, {
-          nodes: updatedNodes,
-          edges: state.present.edges,
-          timestamp,
-        });
       },
       prepare: (payload?: ChartNode[]) => ({ payload }),
     },
@@ -937,74 +891,17 @@ const chartSlice = createSlice({
       currentEntry.timestamp = Date.now();
     },
     groupSelectedNodes: (state) => {
-      const selectedCandidates = state.present.nodes.filter(
-        (node) => node.selected
-      );
-      const selectedNodes = selectedCandidates.filter(isGroupableNode);
-
-      if (
-        selectedNodes.length < 2 ||
-        selectedNodes.length !== selectedCandidates.length
-      ) {
-        return;
-      }
-
-      const selectedIds = new Set(selectedNodes.map((node) => node.id));
-      const firstSelectedIndex = state.present.nodes.findIndex((node) =>
-        selectedIds.has(node.id)
-      );
-      const minX = Math.min(...selectedNodes.map((node) => node.position.x));
-      const minY = Math.min(...selectedNodes.map((node) => node.position.y));
-      const maxX = Math.max(
-        ...selectedNodes.map((node) => node.position.x + getNodeWidth(node))
-      );
-      const maxY = Math.max(
-        ...selectedNodes.map((node) => node.position.y + getNodeHeight(node))
-      );
-      const groupPosition = {
-        x: minX - GROUP_PADDING,
-        y: minY - GROUP_PADDING,
-      };
-      const groupNode = createGroupNode(
-        state.present.nodes,
-        groupPosition,
-        maxX - minX + GROUP_PADDING * 2,
-        maxY - minY + GROUP_PADDING * 2
-      );
-
-      const groupedChildren = state.present.nodes
-        .filter((node) => selectedIds.has(node.id))
-        .map(
-          (node) =>
-            ({
-              ...node,
-              selected: false,
-              parentId: groupNode.id,
-              position: {
-                x: node.position.x - groupPosition.x,
-                y: node.position.y - groupPosition.y,
-              },
-            } as ChartNode)
-        );
-
-      const groupedChildrenById = new Map(
-        groupedChildren.map((node) => [node.id, node])
-      );
-      const nextNodes: ChartNode[] = [];
-
-      state.present.nodes.forEach((node, index) => {
-        if (index === firstSelectedIndex) {
-          nextNodes.push(groupNode);
-        }
-
-        const groupedChild = groupedChildrenById.get(node.id);
-        if (groupedChild) {
-          nextNodes.push(groupedChild);
-          return;
-        }
-
-        nextNodes.push({ ...node, selected: false });
-      });
+      if (!canGroup(state.present.nodes) || state.present.edges.some(e=>e.selected)) return;
+      const selectedNodes=selectionRoots(state.present.nodes);
+      const selectedIds=new Set(selectedNodes.map(n=>n.id));
+      const firstSelectedIndex=state.present.nodes.findIndex(n=>selectedIds.has(n.id));
+      const bounds=getGroupBounds(selectedNodes)!;
+      const groupNode=createGroupNode(state.present.nodes,{x:bounds.x,y:bounds.y},bounds.width,bounds.height);
+      if(selectedNodes[0].parentId)groupNode.parentId=selectedNodes[0].parentId;
+      let nextNodes=state.present.nodes.map(n=>({...n,selected:false}));
+      nextNodes.splice(firstSelectedIndex,0,groupNode);
+      for(const node of selectedNodes)nextNodes=reparentNode(nextNodes,node.id,groupNode.id);
+      nextNodes=treeOrder(nextNodes);
 
       const timestamp = Date.now();
       const nextPresent = {
@@ -1028,50 +925,16 @@ const chartSlice = createSlice({
       );
     },
     ungroupSelectedNodes: (state) => {
-      const selectedGroupIds = new Set(
-        state.present.nodes
-          .filter((node) => node.selected && isGroupNode(node))
-          .map((node) => node.id)
-      );
-
-      if (selectedGroupIds.size === 0) {
-        return;
+      const groups=selectionRoots(state.present.nodes).filter(n=>n.type==="group"&&!n.data.locked);
+      if(!groups.length)return;
+      const ids=new Set(groups.map(n=>n.id)), children=new Set<string>();
+      let nextNodes=state.present.nodes.map(n=>({...n,selected:false}));
+      for(const group of groups){
+        for(const child of state.present.nodes.filter(n=>n.parentId===group.id)){
+          nextNodes=reparentNode(nextNodes,child.id,group.parentId??null);children.add(child.id);
+        }
       }
-
-      const groupById = new Map(
-        state.present.nodes
-          .filter((node) => selectedGroupIds.has(node.id))
-          .map((node) => [node.id, node])
-      );
-
-      const nextNodes = state.present.nodes.flatMap((node) => {
-        if (selectedGroupIds.has(node.id)) {
-          return [];
-        }
-
-        const parentId = node.parentId;
-        const groupNode = parentId ? groupById.get(parentId) : null;
-
-        if (!groupNode) {
-          return [{ ...node, selected: false }];
-        }
-
-        const ungroupedNode = { ...node };
-        delete ungroupedNode.parentId;
-        delete ungroupedNode.extent;
-        delete ungroupedNode.expandParent;
-
-        return [
-          {
-            ...ungroupedNode,
-            selected: true,
-            position: {
-              x: groupNode.position.x + node.position.x,
-              y: groupNode.position.y + node.position.y,
-            },
-          } as ChartNode,
-        ];
-      });
+      nextNodes=treeOrder(nextNodes.filter(n=>!ids.has(n.id)).map(n=>({...n,selected:children.has(n.id)})));
 
       const timestamp = Date.now();
       const nextPresent = {
@@ -1362,6 +1225,9 @@ const chartSlice = createSlice({
 export const {
   onNodesChange,
   onSelectNode,
+  selectNodeIds,
+  previewSelectionTransform,
+  cancelSelectionTransform,
   beginNodeGesture,
   previewNodeTransform,
   cancelNodeGesture,
@@ -1422,17 +1288,7 @@ export const selectSelectedEdges = createSelector(selectEdges, (edges) =>
 );
 
 export const selectCanGroupSelectedNodes = createSelector(
-  [selectSelectedNodes, selectSelectedEdges],
-  (nodes, edges) =>
-    edges.length === 0 &&
-    nodes.length > 1 &&
-    nodes.every(
-      (node) =>
-        node.type !== "group" &&
-        !node.parentId &&
-        node.data.visible &&
-        !node.data.locked
-    )
+  [selectNodes, selectSelectedEdges], (nodes,edges)=>edges.length===0&&canGroup(nodes)
 );
 
 export const selectCanUngroupSelectedNodes = createSelector(

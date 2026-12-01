@@ -1,5 +1,7 @@
 import type { ChartNode } from "@/types/chart/nodes";
 
+import { bounds as affineBounds, localMatrix, point, withMatrix } from "./affine.ts";
+
 export const GROUP_PADDING = 24;
 
 /** Bounds in the parent's coordinate space, including rotated visual corners. */
@@ -7,14 +9,9 @@ export function getGroupBounds(children: ChartNode[]) {
   if (!children.length) return null;
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const child of children) {
-    const width = child.width ?? child.measured?.width ?? 0;
-    const height = child.height ?? child.measured?.height ?? 0;
-    const radians = (child.data.rotation || 0) * Math.PI / 180;
-    const halfWidth = (Math.abs(Math.cos(radians)) * width + Math.abs(Math.sin(radians)) * height) / 2;
-    const halfHeight = (Math.abs(Math.sin(radians)) * width + Math.abs(Math.cos(radians)) * height) / 2;
-    const x = child.position.x + width / 2, y = child.position.y + height / 2;
-    left = Math.min(left, x - halfWidth); top = Math.min(top, y - halfHeight);
-    right = Math.max(right, x + halfWidth); bottom = Math.max(bottom, y + halfHeight);
+    const b = affineBounds(localMatrix(child), child.width, child.height);
+    left=Math.min(left,b.x);top=Math.min(top,b.y);
+    right=Math.max(right,b.x+b.width);bottom=Math.max(bottom,b.y+b.height);
   }
   return { x: left - GROUP_PADDING, y: top - GROUP_PADDING,
     width: right - left + 2 * GROUP_PADDING, height: bottom - top + 2 * GROUP_PADDING };
@@ -42,7 +39,9 @@ export function fitGroupBounds(nodes: ChartNode[]): ChartNode[] {
     if (!bounds) return; // Keep empty groups usable until members are added.
     const close = (a: number, b: number) => Math.abs(a - b) < 1e-8;
     if (close(bounds.x, 0) && close(bounds.y, 0) && close(bounds.width, group.width) && close(bounds.height, group.height)) return;
-    byId.set(id, { ...group, position: { x: group.position.x + bounds.x, y: group.position.y + bounds.y },
+    const matrix=localMatrix(group), origin=point(matrix,bounds.x,bounds.y);
+    matrix[4]=origin.x;matrix[5]=origin.y;
+    byId.set(id, { ...withMatrix(group,matrix),
       width: bounds.width, height: bounds.height, measured: { width: bounds.width, height: bounds.height } });
     for (const childId of ids) {
       const child = byId.get(childId)!;

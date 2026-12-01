@@ -36,10 +36,10 @@ test('empty groups expose an indented first-member destination', () => {
   assert.deepEqual(project(110, 75, empty).placement, { parentId: null, beforeId: null });
 });
 
-test('group dragging stays at root depth and positions its whole block', () => {
+test('groups can enter another group and cannot enter themselves', () => {
   const result = project(150, 117, rows, { id: 'other-group', isGroup: true });
-  assert.deepEqual(result.placement, { parentId: null, beforeId: 'below' });
-  assert.deepEqual(result.line, { rowId: 'a', edge: 'bottom', depth: 0 });
+  assert.deepEqual(result.placement, { parentId: 'g', beforeId: 'a' });
+  assert.deepEqual(result.line, { rowId: 'b', edge: 'bottom', depth: 1 });
   assert.deepEqual(project(150, 60, rows, { id: 'g', isGroup: true }), noInsertion);
 });
 

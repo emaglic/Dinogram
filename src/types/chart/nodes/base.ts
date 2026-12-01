@@ -21,5 +21,9 @@ export interface BaseNodeData {
   locked: boolean;
   iconKey: string;
   rotation: number;
+  affine?: [number, number, number, number];
+  contentScale?: { x: number; y: number };
+  groupBackground?: { color: string; opacity: number };
+  _render?: { matrix: [number, number, number, number, number, number]; width: number; height: number };
   baseNodeComponent?: { showHeader?: boolean; autoSize?: boolean };
 }
