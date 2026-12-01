@@ -9,6 +9,7 @@ import Styles from "./index.style";
 import shapeMap from "@/map/shape-map";
 import { useSelector } from "react-redux";
 import { selectIsDragging } from "@/state/Settings/settingsSlice";
+import useAssetSource from "@/hooks/useAssetSource";
 
 // React Player 2 exposes a nested default under native CommonJS interop.
 const Player: typeof ReactPlayer = typeof ReactPlayer === "function"
@@ -21,6 +22,7 @@ const minHeight = 10;
 const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<typeof factory>["data"]>) => {
   const theme = useTheme();
   const styles = Styles();
+  const source = useAssetSource(data.video.src, data.video.assetId);
 
   const isDragging = useSelector(selectIsDragging);
 
@@ -40,7 +42,7 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
         className={isDragging ? undefined : "nodrag"}
         sx={{
           ...styles.container,
-          backgroundColor: !data.video.src.length
+          backgroundColor: !source.url
             ? theme.palette.getContrastText(theme.palette.background.default)
             : theme.palette.background.default,
           border: `${data.stroke.width}px solid ${hexToRgba(
@@ -50,8 +52,10 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
         }}
       >
         <Box sx={styles.videoContainer}>
-          <Player url={data.video.src} controls style={styles.video} />
-          {!data.video.src ? (
+          {data.video.assetId && !data.video.src
+            ? source.url && <video src={source.url} controls preload="metadata" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+            : <Player url={source.url} controls style={styles.video} />}
+          {!source.url ? (
             <Box
               sx={{
                 ...styles.noSource,
@@ -61,7 +65,7 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
               }}
             >
               <Icon sx={{ width: "35%", height: "35%" }} />
-              <Typography variant="h6">Enter a Video Source</Typography>
+              <Typography variant="body2">{source.error || (data.video.assetId ? "Loading video…" : "Choose a file or video link")}</Typography>
             </Box>
           ) : null}
         </Box>

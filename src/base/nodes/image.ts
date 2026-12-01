@@ -17,6 +17,7 @@ const getNewImageNode = (nodes: ChartNode[]) => {
       },
       image: {
         src: "",
+        assetId: undefined as string | undefined,
         size: "contain",
       },
       label: `Image [${nodes.length}]`,

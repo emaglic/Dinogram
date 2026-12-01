@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { loadLSJSON } from "@/hooks/LocalStorage/load";
+import { useEffect, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -8,19 +7,20 @@ import {
   DialogContent,
   Divider,
   Typography,
+  Alert,
+  LinearProgress,
 } from "@mui/material";
 import ManifestList from "./ManifestList";
 import Styles from "./index.styles";
 import NewProject from "./NewProject";
 import getNewProject from "@/base/project";
-import { useDispatch } from "react-redux";
-import { updateProject } from "@/state/Project/projectSlice";
 import getNewChart from "@/base/chart";
-import { replaceChart } from "@/state/Chart/chartSlice";
-import { setManifest } from "@/state/Manifest/manifestSlice";
 import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import logo from "@/assets/logo.svg?react";
-import StateSaver from "@/components/Settings/StateSaver";
+import { createProject, deleteProject, getProject, listProjects } from "@/storage/repository";
+import useProjectFiles from "@/hooks/useProjectFiles";
+import { useSelector } from "react-redux";
+import { selectProject } from "@/state/Project/projectSlice";
 
 type ProjectManifestItem = {
   id: string;
@@ -28,53 +28,50 @@ type ProjectManifestItem = {
   createdDate: string;
 };
 
-const OpenProjectDialog = () => {
+const OpenProjectDialog = ({ open, onClose }: { open: boolean; onClose?: () => void }) => {
   const styles = Styles();
-  const dispatch = useDispatch();
-  const [dialogOpen, setDialogOpen] = useState(true);
-  const [manifest, setLocalManifest] = useState<ProjectManifestItem[]>(
-    loadLSJSON("manifest", []) as ProjectManifestItem[]
-  );
+  const files = useProjectFiles();
+  const currentProject = useSelector(selectProject);
+  const [manifest, setLocalManifest] = useState<ProjectManifestItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let canceled = false;
+    void listProjects().then(rows => { if (!canceled) { setLocalManifest(rows); setLoadError(""); setLoading(false); } }, () => {
+      if (!canceled) { setLoadError("Browser storage could not be opened. Check storage permissions and reload to retry."); setLoading(false); }
+    });
+    return () => { canceled = true; };
+  }, [open]);
   const [projectToDelete, setProjectToDelete] =
     useState<ProjectManifestItem | null>(null);
 
   const handleCreateNewProject = (projectName: string) => {
-    if (!projectName) return;
-    const newProject = getNewProject(projectName);
-    const newChart = getNewChart();
-    const nextManifest = [...manifest, newProject];
-    setLocalManifest(nextManifest);
-    dispatch(setManifest(nextManifest));
-    dispatch(updateProject(newProject));
-    dispatch(replaceChart(newChart));
-    setDialogOpen(false);
+    if (!projectName.trim()) return;
+    void files.run("Creating project…", async () => {
+      const record = await createProject({ project: getNewProject(projectName.trim()), chart: getNewChart() });
+      await files.openProject(record);
+    });
   };
 
   const handleLoadProject = (projectId: string) => {
-    const project = loadLSJSON<(import("@/state/Project/projectSlice").ProjectState & { chart: import("@/state/Chart/chartSlice").ChartState }) | null>(projectId, null);
-    if (!project) return;
-    const { chart, ...projectProps } = project;
-    dispatch(setManifest(manifest));
-    dispatch(updateProject(projectProps));
-    dispatch(replaceChart(chart));
-    setDialogOpen(false);
+    void files.run("Opening project…", async () => { await files.openProject(await getProject(projectId)); });
   };
 
   const handleConfirmDeleteProject = () => {
     if (!projectToDelete) return;
-    const nextManifest = manifest.filter(
-      (project) => project.id !== projectToDelete.id
-    );
-    localStorage.removeItem(projectToDelete.id);
-    localStorage.setItem("manifest", JSON.stringify(nextManifest));
-    setLocalManifest(nextManifest);
-    dispatch(setManifest(nextManifest));
-    setProjectToDelete(null);
+    void files.run("Deleting project…", async () => {
+      if (files.active && currentProject.id === projectToDelete.id) await files.closeProject();
+      await deleteProject(projectToDelete.id);
+      setLocalManifest(await listProjects());
+      setProjectToDelete(null);
+    });
   };
 
   return (
     <>
-      <Dialog sx={styles.container} open={dialogOpen}>
+      <Dialog sx={styles.container} open={open} onClose={files.busy ? undefined : onClose}>
         <Box sx={styles.titleContainer}>
           <ShapeSVG
             component={logo}
@@ -86,10 +83,18 @@ const OpenProjectDialog = () => {
             Dinogram
           </Typography>
           <Divider sx={{ width: "100%", marginTop: "1rem" }} />
+          <Typography variant="body2" sx={{ mt: 1 }}>Projects are saved in this browser. Export a .dinogram file to keep a portable copy.</Typography>
+          <Button disabled={!!files.busy || !!loadError} onClick={() => input.current?.click()}>Import project file</Button>
+          <input ref={input} type="file" accept=".dinogram" hidden aria-label="Open Dinogram project file" onChange={event => {
+            const file = event.target.files?.[0]; event.target.value = "";
+            if (file) void files.run("Importing project…", () => files.importProject(file));
+          }} />
         </Box>
 
         <DialogContent sx={styles.dialogContent}>
           <Box sx={styles.contentContainer}>
+            {loading && <LinearProgress />}
+            {loadError && <Alert severity="error">{loadError}</Alert>}
             {manifest && manifest.length ? (
               <>
                 <ManifestList
@@ -103,9 +108,10 @@ const OpenProjectDialog = () => {
               <></>
             )}
 
-            <NewProject handleCreateNewProject={handleCreateNewProject} />
+            {!loading && !loadError && <NewProject handleCreateNewProject={handleCreateNewProject} />}
           </Box>
         </DialogContent>
+        {onClose && <DialogActions><Button onClick={onClose}>Back to project</Button></DialogActions>}
       </Dialog>
       <Dialog
         open={Boolean(projectToDelete)}
@@ -131,7 +137,6 @@ const OpenProjectDialog = () => {
           </Button>
         </DialogActions>
       </Dialog>
-      {!dialogOpen ? <StateSaver /> : null}
     </>
   );
 };

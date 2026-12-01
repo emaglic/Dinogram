@@ -28,6 +28,7 @@ import { Box, useMediaQuery } from "@mui/material";
 import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
 import { getStackedNodes } from "@/utils/layerOrder";
+import CanvasFileInput from "@/components/ProjectFiles/CanvasFileInput";
 
 function Chart() {
   const dispatch = useDispatch();
@@ -109,7 +110,7 @@ function Chart() {
 
   return (
     <>
-      <Box
+      <CanvasFileInput><Box sx={{ height: "100%" }}
         onContextMenu={(evt: MouseEvent<HTMLElement>): void => {
           handleContextMenuOpen(evt);
         }}
@@ -145,7 +146,7 @@ function Chart() {
           <Controls />
           <Background />
         </ReactFlow>
-      </Box>
+      </Box></CanvasFileInput>
       <ContextMenu
         position={contextMenuPosition}
         handleClose={handleContextMenuClose}

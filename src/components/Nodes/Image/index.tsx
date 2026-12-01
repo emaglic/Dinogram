@@ -6,6 +6,7 @@ import hexToRgba from "@/utils/hexToRgba";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import shapeMap from "@/map/shape-map";
+import useAssetSource from "@/hooks/useAssetSource";
 
 const minWidth = 10;
 const minHeight = 10;
@@ -13,6 +14,7 @@ const minHeight = 10;
 const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<typeof factory>["data"]>) => {
   const theme = useTheme();
   const styles = Styles();
+  const source = useAssetSource(data.image.src, data.image.assetId);
 
   const Icon = shapeMap["image"].icon;
 
@@ -28,10 +30,10 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
     >
       <Box
         sx={{
-          backgroundColor: !data.image.src.length
+          backgroundColor: !source.url
             ? theme.palette.getContrastText(theme.palette.background.default)
             : theme.palette.background.default,
-          backgroundImage: `url(${data.image.src})`,
+          backgroundImage: source.url ? `url(${JSON.stringify(source.url)})` : undefined,
           backgroundSize: data.image.size,
           backgroundPosition: "center",
           backgroundRepeat: "no-repeat",
@@ -43,7 +45,7 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
           )}`,
         }}
       >
-        {!data.image.src ? (
+        {!source.url ? (
           <Box
             sx={{
               ...styles.noSource,
@@ -51,7 +53,7 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
             }}
           >
             <Icon sx={{ width: "35%", height: "35%" }} />
-            <Typography variant="h6">Enter an Image Source</Typography>
+            <Typography variant="body2">{source.error || (data.image.assetId ? "Loading image…" : "Choose a file or image link")}</Typography>
           </Box>
         ) : null}
       </Box>

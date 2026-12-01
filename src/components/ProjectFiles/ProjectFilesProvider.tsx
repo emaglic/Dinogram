@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useDispatch, useSelector, useStore } from "react-redux";
+import { Alert, Backdrop, Box, Button, CircularProgress, Snackbar, Typography } from "@mui/material";
+import { selectProject, updateProject } from "@/state/Project/projectSlice";
+import { loadChart, selectChart } from "@/state/Chart/chartSlice";
+import { setActiveKeyboardScope, setToolMode } from "@/state/Settings/settingsSlice";
+import type { RootState } from "@/state/store";
+import { createAsyncAutosaver, type SaveStatus } from "@/storage/asyncAutosave";
+import { createProject, getProject, getAssets, addAssets, listAssets, saveProject } from "@/storage/repository";
+import { downloadBlob, exportProjectFile, importProjectFile } from "@/storage/projectArchive";
+import { prepareAsset } from "@/storage/media";
+import { projectFilesContext } from "@/storage/runtimeContext";
+import type { AssetInfo, ProjectDocument, ProjectSession, StoredAsset, StoredProject } from "@/storage/types";
+import shapeMap from "@/map/shape-map";
+import OpenProjectDialog from "@/components/Settings/OpenProjectDialog";
+import AssetsDialog from "./AssetsDialog";
+import { flushPendingEdits } from "@/storage/pendingEdits";
+import getNewProject from "@/base/project";
+import getNewChart from "@/base/chart";
+
+interface Snapshot extends ProjectDocument { session: ProjectSession }
+const message = (error: unknown) => error instanceof Error ? error.message : "The operation could not be completed. Your open project has been kept.";
+
+export default function ProjectFilesProvider({ children, initialPicker = false }: { children: ReactNode; initialPicker?: boolean }) {
+  const dispatch = useDispatch();
+  const store = useStore<RootState>();
+  const project = useSelector(selectProject);
+  const chart = useSelector(selectChart);
+  const [session, setSession] = useState<ProjectSession | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(initialPicker);
+  const [assetsOpen, setAssetsOpen] = useState(false);
+  const [assets, setAssets] = useState<AssetInfo[]>([]);
+  const [busy, setBusy] = useState("");
+  const operation = useRef(false);
+  const [error, setError] = useState("");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  const reportError = useCallback((error: unknown) => setError(message(error)), []);
+  const [autosaver] = useState(() => {
+    let saveFailure = "";
+    return createAsyncAutosaver<Snapshot>(async snapshot => {
+      snapshot.session.revision = await saveProject(snapshot, snapshot.session.revision);
+    }, (status, error) => {
+      setSaveStatus(status);
+      if (error) { saveFailure = message(error); reportError(error); }
+      else if (status === "saved" && saveFailure) {
+        const previous = saveFailure; saveFailure = "";
+        setError(current => current === previous ? "" : current);
+      }
+    });
+  });
+
+  const latest = useCallback((): ProjectDocument => {
+    flushPendingEdits();
+    const state = store.getState();
+    return { project: state.project, chart: selectChart(state) };
+  }, [store]);
+  const flush = useCallback(async () => {
+    if (!session) return;
+    autosaver.schedule({ ...latest(), session });
+    await autosaver.flush();
+  }, [session, autosaver, latest]);
+  useLayoutEffect(() => {
+    if (session && session.id === project.id) autosaver.schedule({ project, chart, session });
+  }, [project, chart, session, autosaver]);
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") void flush().catch(reportError); };
+    const unload = (event: BeforeUnloadEvent) => { if (autosaver.hasPending()) { event.preventDefault(); event.returnValue = ""; } };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("beforeunload", unload);
+    return () => { document.removeEventListener("visibilitychange", hidden); window.removeEventListener("beforeunload", unload); void autosaver.flush().catch(reportError); };
+  }, [flush, autosaver, reportError]);
+
+  const run = useCallback(async (label: string, work: () => Promise<void>) => {
+    if (operation.current) return;
+    operation.current = true; setBusy(label); setError("");
+    try { await work(); } catch (error) { reportError(error); }
+    finally { operation.current = false; setBusy(""); }
+  }, [reportError]);
+
+  const openProject = async (record: StoredProject) => {
+    await flush();
+    if (session?.id === record.id) record = await getProject(record.id);
+    const files = await listAssets(record.id);
+    dispatch(updateProject(record.project));
+    dispatch(loadChart(record.chart));
+    dispatch(setActiveKeyboardScope(null));
+    dispatch(setToolMode("select"));
+    setSession({ id: record.id, revision: record.revision });
+    setAssets(files); setPickerOpen(false); setAssetsOpen(false); setError("");
+    try { localStorage.setItem("dinogram.recentProject", record.id); } catch { /* Preferences are optional. */ }
+  };
+  const importProject = async (file: File) => {
+    const imported = await importProjectFile(file);
+    if (imported.document.chart.nodes.some(node => !Object.prototype.hasOwnProperty.call(shapeMap, node.data.iconKey)) || imported.document.chart.edges.some(edge => !Object.prototype.hasOwnProperty.call(shapeMap, edge.data.iconKey))) throw new Error("This project contains an unsupported element icon.");
+    await flush();
+    const record = await createProject(imported.document, imported.assets);
+    await openProject(record);
+  };
+  const closeProject = async () => {
+    await flush();
+    setSession(null);
+    dispatch(updateProject(getNewProject("")));
+    dispatch(loadChart(getNewChart()));
+    dispatch(setActiveKeyboardScope(null));
+    setAssets([]);
+    setPickerOpen(true);
+  };
+  const importAssets = async (files: File[]): Promise<AssetInfo[]> => {
+    if (!session) throw new Error("Open or create a local project before adding files.");
+    if (files.length > 100) throw new Error("Choose up to 100 files at a time.");
+    const added: StoredAsset[] = [];
+    for (const file of files) added.push(await prepareAsset(file, session.id));
+    await addAssets(session.id, added);
+    const next = await listAssets(session.id);
+    setAssets(next);
+    return next.filter(asset => added.some(item => item.id === asset.id));
+  };
+  const exportProject = async () => {
+    // Capture the current editor, even if a storage error prevents autosaving.
+    const document = structuredClone(latest());
+    if (!document.project.name) throw new Error("Open a project before exporting.");
+    const files = session ? await getAssets(session.id) : [];
+    const blob = await exportProjectFile(document, files);
+    downloadBlob(blob, `${document.project.name}.dinogram`);
+  };
+
+  return <projectFilesContext.Provider value={{ active: !!session, busy, error, saveStatus, assets, pickerOpen, setPickerOpen,
+    setAssetsOpen, clearError: () => setError(""), reportError, run, openProject, closeProject, exportProject, importProject, importAssets,
+    retry: () => { setError(""); void flush().catch(reportError); } }}>
+    {children}
+    <OpenProjectDialog open={pickerOpen} onClose={session ? () => setPickerOpen(false) : undefined} />
+    <AssetsDialog open={assetsOpen} onClose={() => setAssetsOpen(false)} />
+    <Snackbar open={!!error} onClose={() => setError("")}><Alert severity="error" onClose={() => setError("")}
+      action={saveStatus === "error" ? <Button color="inherit" onClick={() => { void flush().catch(reportError); }}>Retry save</Button> : undefined}>{error}</Alert></Snackbar>
+    <Backdrop open={!!busy} sx={{ zIndex: theme => theme.zIndex.modal + 10, color: "#fff" }}>
+      <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 2 }}><CircularProgress color="inherit" /><Typography>{busy}</Typography></Box>
+    </Backdrop>
+  </projectFilesContext.Provider>;
+}

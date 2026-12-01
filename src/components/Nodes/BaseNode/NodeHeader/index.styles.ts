@@ -4,7 +4,10 @@ const Styles = (theme: Theme) => ({
   container: {
     display: "flex",
     flexDirection: "row",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
+    flexShrink: 0,
+    minHeight: "1.5rem",
+    "& > svg": { flexShrink: 0 },
     width: "100%",
     justifyContent: "space-between",
     alignItems: "center",
@@ -18,6 +21,11 @@ const Styles = (theme: Theme) => ({
     padding: "0 0.5rem",
   },
   label: {
+    flex: 1,
+    minWidth: 0,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
     color: theme.palette.text.primary,
     textAlign: "center",
   },

@@ -5,6 +5,7 @@ import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import logo from "@/assets/logo.svg?react";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
+import ProjectFileControls from "@/components/ProjectFiles/ProjectFileControls";
 
 const Header = () => {
   const theme = useTheme();
@@ -12,7 +13,7 @@ const Header = () => {
   const project = useSelector(selectProject);
   return (
     <AppBar position="relative">
-      <Toolbar>
+      <Toolbar sx={{ gap: 1, flexWrap: "wrap" }}>
         <ShapeSVG
           sx={styles.logo}
           component={logo}
@@ -26,6 +27,7 @@ const Header = () => {
         <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
           {project.name}
         </Typography>
+        <ProjectFileControls />
       </Toolbar>
     </AppBar>
   );

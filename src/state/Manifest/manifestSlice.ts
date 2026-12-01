@@ -1,9 +1,8 @@
 import { RootState } from "../store";
 import { createSlice } from "@reduxjs/toolkit";
-import { loadLSJSON } from "@/hooks/LocalStorage/load";
 
-// StateSaver runs on the project picker too; preserve its existing saved manifest.
-const initialValues = loadLSJSON<import("../Project/projectSlice").ProjectState[]>("manifest", []);
+// The authoritative project catalog is loaded asynchronously from IndexedDB.
+const initialValues: import("../Project/projectSlice").ProjectState[] = [];
 
 const manifestSlice = createSlice({
   name: "manifest",

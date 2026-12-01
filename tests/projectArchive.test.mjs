@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
+import { exportProjectFile, importProjectFile, validateDocument } from '../src/storage/projectArchive.ts';
+const stroke = { color: '#000', width: 0, opacity: 100 };
+const node = (id,type,data) => ({ id,type,selected:false,position:{x:13,y:27},width:200,height:100,data:{ type:'node',label:id,iconKey:type==='image'?'image':'richText',zIndex:0,rotation:0,visible:true,locked:false,...data } });
+const document = () => ({ project: { id:'original',name:'Portable',mode:'dark',createdDate:'2026-12-01',lastUpdated:'2026-12-01',projectDescription:'' }, chart: { timestamp:1,nodes:[node('img','image',{image:{src:'',assetId:'photo',size:'contain'},stroke}),node('rich','richText',{content:'<p>Notes</p><img src="data:image/png;base64,AAAA">'}),node('draw','drawing',{drawing:{base64:'data:image/png;base64,AAAA'},stroke})], edges:[] } });
+const assets = () => [{id:'photo',projectId:'original',name:'photo.png',mime:'image/png',kind:'image',size:4,width:1,height:1,blob:new Blob([new Uint8Array([1,2,3,4])],{type:'image/png'})},{id:'unused',projectId:'original',name:'notes.txt',mime:'text/plain',kind:'attachment',size:5,blob:new Blob(['hello'])}];
+async function mutate(fn){const bytes=unzipSync(new Uint8Array(await(await exportProjectFile(document(),assets())).arrayBuffer()));fn(bytes);return new Blob([zipSync(bytes)]);}
+
+test('portable archive restores exact bytes, placements, drawing/HTML content and unused assets as a new project', async () => {
+  const before=document(),file=await exportProjectFile(before,assets());
+  const restored=await importProjectFile(file);
+  assert.notEqual(restored.document.project.id,before.project.id);
+  assert.equal(restored.document.project.name,'Portable (imported)');
+  assert.deepEqual(restored.document.chart.nodes.map(n=>({id:n.id,position:n.position,data:n.data})),before.chart.nodes.map(n=>({id:n.id,position:n.position,data:n.data})));
+  assert.deepEqual(new Uint8Array(await restored.assets[0].blob.arrayBuffer()),new Uint8Array([1,2,3,4]));
+  assert.equal(await restored.assets[1].blob.text(),'hello');
+  assert.ok(restored.assets.every(a=>a.projectId===restored.document.project.id));
+});
+
+test('export refuses missing media instead of producing an incomplete backup', async () => {
+  await assert.rejects(exportProjectFile(document(),[]),/missing/);
+});
+
+test('import rejects damaged/missing assets, undeclared files, unsafe paths and unsupported versions', async () => {
+  for(const change of [
+    files=>{files['assets/photo'][0]=99},
+    files=>{delete files['assets/photo']},
+    files=>{files['assets/unlisted']=strToU8('x')},
+    files=>{files['../outside']=strToU8('x')},
+    files=>{const m=JSON.parse(strFromU8(files['manifest.json']));m.version=99;files['manifest.json']=strToU8(JSON.stringify(m))},
+    files=>{const p=JSON.parse(strFromU8(files['project.json']));p.chart.nodes[0].width=-1;files['project.json']=strToU8(JSON.stringify(p))},
+  ])await assert.rejects(importProjectFile(await mutate(change)));
+});
+
+test('validation rejects broken line references, duplicate IDs and temporary media URLs', () => {
+  let p=document();p.chart.nodes.push(structuredClone(p.chart.nodes[0]));assert.throws(()=>validateDocument(p),/duplicate/);
+  p=document();p.chart.nodes[0].data.image.src='blob:old-session';assert.throws(()=>validateDocument(p),/Temporary/);
+  p=document();p.chart.edges=[{id:'bad',source:'img',target:'absent',data:{}}];assert.throws(()=>validateDocument(p),/endpoint/);
+});

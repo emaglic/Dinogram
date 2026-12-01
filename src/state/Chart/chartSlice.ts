@@ -1307,6 +1307,14 @@ const chartSlice = createSlice({
 
     // Global Actions
     // ===============================================
+    loadChart: (state, action: PayloadAction<ChartState>) => {
+      // Opening a document is a session boundary, never an undoable edit.
+      state.present = { ...action.payload, timestamp: Date.now() };
+      state.history = [];
+      state.future = [];
+      state.activeNodeGesture = false;
+      state.historyLockUntil = null;
+    },
     replaceChart: (state, action) => {
       const newEntry = {
         nodes: action.payload.nodes,
@@ -1381,6 +1389,7 @@ export const {
   updateEdgeData,
 
   replaceChart,
+  loadChart,
   undo,
   redo,
 } = chartSlice.actions;

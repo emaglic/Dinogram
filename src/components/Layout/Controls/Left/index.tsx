@@ -4,6 +4,7 @@ import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import BasicNodeGenerator from "./BasicGenerator";
 import ShapePicker from "@/components/Nodes/Shape/ShapePicker";
+import MediaButton from "@/components/ProjectFiles/MediaButton";
 
 const FloatingControlBar = () => {
   const theme = useTheme();
@@ -18,18 +19,8 @@ const FloatingControlBar = () => {
         Icon={nodeTypes.text.icon}
         defaultData={nodeTypes.text.defaultData}
       />
-      <BasicNodeGenerator
-        type={nodeTypes.image.type}
-        label={nodeTypes.image.label}
-        Icon={nodeTypes.image.icon}
-        defaultData={nodeTypes.image.defaultData}
-      />
-      <BasicNodeGenerator
-        type={nodeTypes.video.type}
-        label={nodeTypes.video.label}
-        Icon={nodeTypes.video.icon}
-        defaultData={nodeTypes.video.defaultData}
-      />
+      <MediaButton kind="image" />
+      <MediaButton kind="video" />
       <BasicNodeGenerator
         type={nodeTypes.richText.type}
         label={nodeTypes.richText.label}

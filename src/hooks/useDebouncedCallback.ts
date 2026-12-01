@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { registerPendingEditor } from "@/storage/pendingEdits";
 
 // Schedule writes from user events, rather than from prop synchronization effects.
 // The latest callback preserves unrelated node properties changed while waiting.
@@ -17,6 +18,8 @@ const useDebouncedCallback = <T,>(callback: (value: T) => void, delay = 250) => 
     clearTimeout(timer);
     callbackRef.current(value);
   }, []);
+
+  useEffect(() => registerPendingEditor(flush), [flush]);
 
   useEffect(() => () => {
     // A removed node must not write into a subsequently opened chart.

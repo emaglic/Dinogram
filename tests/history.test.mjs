@@ -33,6 +33,20 @@ const reduce = actions.default;
 const demo = JSON.parse(fs.readFileSync(new URL('../public/demo1.json', import.meta.url)));
 const fresh = () => reduce(undefined, actions.replaceChart(structuredClone(demo.chart)));
 
+test('opening a project resets history and cannot undo into the previous project', () => {
+  let state = fresh();
+  state = reduce(state, actions.updateNodeOrder([...state.present.nodes].reverse()));
+  state = reduce(state, actions.undo());
+  const document = { nodes: [], edges: [], timestamp: 1 };
+  state = reduce(state, actions.loadChart(document));
+  assert.equal(state.history.length, 0); assert.equal(state.future.length, 0);
+  assert.equal(state.historyLockUntil, null); assert.equal(state.activeNodeGesture, false);
+  state = reduce(state, actions.undo());
+  assert.deepEqual(state.present.nodes, []);
+  state = reduce(state, actions.redo());
+  assert.deepEqual(state.present.nodes, []);
+});
+
 test('a new element or line order immediately after undo/redo records a step and clears the old redo branch', () => {
   for (const [key, action] of [['nodes', actions.updateNodeOrder], ['edges', actions.updateEdgeOrder]]) {
     let state = fresh();

@@ -16,6 +16,7 @@ const getNewVideoNode = (nodes: ChartNode[]) => {
       },
       video: {
         src: "",
+        assetId: undefined as string | undefined,
       },
       label: `Video [${nodes.length}]`,
       iconKey: "movie",

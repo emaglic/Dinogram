@@ -8,9 +8,13 @@ import TopControls from "@/components/Layout/Controls/Top";
 import Sidebar from "@/components/Layout/Sidebar";
 import KeyboardEvents from "@/components/Settings/KeyboardEvents";
 import { ReactFlowProvider } from "@xyflow/react";
+import ProjectFilesProvider from "@/components/ProjectFiles/ProjectFilesProvider";
+import { useSelector } from "react-redux";
+import { selectProject } from "@/state/Project/projectSlice";
 
-const Main = () => {
+const Main = ({ initialPicker = false }: { initialPicker?: boolean }) => {
   const styles = Styles();
+  const projectId = useSelector(selectProject).id;
 
   const [leftPanelExpanded, setLeftPanelExpanded] = useState(true);
   const [rightPanelExpanded, setRightPanelExpanded] = useState(true);
@@ -18,6 +22,7 @@ const Main = () => {
   return (
     <>
       <ReactFlowProvider>
+        <ProjectFilesProvider initialPicker={initialPicker}>
         <KeyboardEvents />
         <Box sx={styles.container}>
           <Header />
@@ -37,7 +42,7 @@ const Main = () => {
               setExpanded={setLeftPanelExpanded}
             />
             <FloatingControlBar />
-            <Chart />
+            <Chart key={projectId} />
             <Sidebar
               side="right"
               defaultTab={1}
@@ -46,6 +51,7 @@ const Main = () => {
             />
           </Box>
         </Box>
+        </ProjectFilesProvider>
       </ReactFlowProvider>
     </>
   );
