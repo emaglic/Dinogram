@@ -5,6 +5,7 @@ import { SxProps, Theme } from "@mui/material/styles";
 import { KeyboardScope } from "@/state/Settings/settingsSlice";
 
 interface EmbeddedEditorFrameProps {
+  directEditing?: boolean;
   children: React.ReactNode;
   editTooltip: string;
   isDragging: boolean;
@@ -24,9 +25,10 @@ const EmbeddedEditorFrame = ({
   selected,
   onStartEditing,
   sx,
+  directEditing = false,
 }: EmbeddedEditorFrameProps) => (
   <Box
-    className={isEditing && !isDragging ? "nodrag" : undefined}
+    className={directEditing || isEditing && !isDragging ? "nodrag" : undefined}
     data-dinogram-keyboard-scope={isEditing ? keyboardScope : undefined}
     sx={[
       {
@@ -38,7 +40,7 @@ const EmbeddedEditorFrame = ({
     ]}
   >
     {children}
-    {selected && !isEditing ? (
+    {selected && !isEditing && !directEditing ? (
       <Tooltip title={editTooltip} arrow placement="left">
         <IconButton
           className="nodrag"

@@ -1,6 +1,8 @@
 import type { ChartNode } from "@/types/chart/nodes";
 import { MouseEvent, useMemo, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
+import type { RootState } from "@/state/store";
+import { flushPendingEdits } from "@/storage/pendingEdits";
 import { ReactFlow, Controls, Background, SelectionMode } from "@xyflow/react";
 import {
   onNodesChange,
@@ -30,10 +32,19 @@ import ContextMenu from "@/components/Controls/ContextMenu";
 import { getStackedNodes } from "@/utils/layerOrder";
 import CanvasFileInput from "@/components/ProjectFiles/CanvasFileInput";
 
+const editorDragNodes = new WeakMap<ChartNode, ChartNode>();
+function withEditorDragHandle(node: ChartNode) {
+  if (node.type !== "richText" && node.type !== "code") return node;
+  let projected = editorDragNodes.get(node);
+  if (!projected) { projected = { ...node, dragHandle: ".editor-drag-handle" }; editorDragNodes.set(node, projected); }
+  return projected;
+}
+
 function Chart() {
   const dispatch = useDispatch();
+  const store = useStore<RootState>();
   const nodes = useSelector(selectNodes);
-  const canvasNodes = useMemo(() => getStackedNodes(nodes), [nodes]);
+  const canvasNodes = useMemo(() => getStackedNodes(nodes).map(withEditorDragHandle), [nodes]);
   // Fit existing diagrams on open, without queuing a zoom jump for an empty
   // diagram's first insertion after the user has already panned or zoomed.
   const [fitInitialView] = useState(() => nodes.length > 0);
@@ -65,7 +76,8 @@ function Chart() {
 
   const onNodeDragStart = (event: globalThis.MouseEvent | TouchEvent) => {
     clearActiveEditorScope();
-    nodeGestureStartNodesRef.current = nodes.map((node) => ({
+    flushPendingEdits();
+    nodeGestureStartNodesRef.current = selectNodes(store.getState()).map((node) => ({
       ...node,
       position: { ...node.position },
     }));

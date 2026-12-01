@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import BaseNode from "@/components/Nodes/BaseNode";
 import { Box } from "@mui/material";
 import hexToRgba from "@/utils/hexToRgba";
@@ -68,19 +68,6 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
     }
   });
 
-  useEffect(() => {
-    if (!selected) dispatch(setActiveKeyboardScope(null));
-  }, [selected, dispatch]);
-
-  const startEditing = () => {
-    setIsEditing(true);
-    dispatch(setActiveKeyboardScope("code"));
-
-    window.setTimeout(() => {
-      ref.current?.focus();
-    }, 0);
-  };
-
   const stopEditing = () => {
     setIsEditing(false);
     dispatch(setActiveKeyboardScope(null));
@@ -116,12 +103,13 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
       minHeight={minHeight}
     >
       <EmbeddedEditorFrame
+        directEditing
         editTooltip="Edit code"
         isDragging={isDragging}
         isEditing={isEditing}
         keyboardScope="code"
         selected={selected}
-        onStartEditing={startEditing}
+        onStartEditing={() => {}}
         sx={{
           ...styles.container,
           border: `${data.stroke.width}px solid ${hexToRgba(
@@ -131,11 +119,14 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
         }}
       >
         <Box
+          onKeyDownCapture={event => {
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); stopEditing(); }
+          }}
           sx={{
             width: "100%",
             height: "100%",
-            pointerEvents: isEditing ? "auto" : "none",
-            cursor: isEditing ? "text" : "move",
+            pointerEvents: "auto",
+            cursor: "text",
           }}
         >
           <Editor
@@ -147,8 +138,8 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
             value={value}
             theme={theme.palette.mode === "dark" ? "vs-dark" : "vs-light"}
             options={{
-              readOnly: !isEditing,
-              domReadOnly: !isEditing,
+              readOnly: data.locked,
+              domReadOnly: data.locked,
             }}
             onChange={handleEditorChange}
           />

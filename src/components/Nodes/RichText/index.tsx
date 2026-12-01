@@ -25,8 +25,9 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
   const store = useStore<RootState>();
   const isDragging = useSelector(selectIsDragging);
   const [isEditing, setIsEditing] = useState(false);
-  // Keep this local UI state aligned during rendering, rather than cascading an effect update.
-  if (isEditing && (!selected || data.locked)) setIsEditing(false);
+  // Canvas selection can update after DOM focus (or remain elsewhere while typing).
+  // Only locking disables the focused document's controls; blur handles focus loss.
+  if (isEditing && data.locked) setIsEditing(false);
   const pendingHtml = useRef<string | null>(null);
   const lastInput = useRef(data.content || "");
   const saveTimer = useRef<number | null>(null);
@@ -43,7 +44,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
   }, [dispatch, id]);
 
   const editor = useEditor({
-    extensions: richTextExtensions, content: data.content || "", editable: false, immediatelyRender: false,
+    extensions: richTextExtensions, content: data.content || "", editable: !data.locked, immediatelyRender: false,
     editorProps: { attributes: { class: "rich-text-document", "aria-label": "Rich text content" } },
     onUpdate: ({ editor: current, transaction }) => {
       if (!transaction.docChanged) return;
@@ -55,16 +56,10 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
   });
 
   const stopEditing = useCallback(() => {
-    flush(); editor?.setEditable(false, false); setIsEditing(false); dispatch(setActiveKeyboardScope(null));
-  }, [dispatch, editor, flush]);
+    flush(); setIsEditing(false); dispatch(setActiveKeyboardScope(null));
+  }, [dispatch, flush]);
 
-  useEffect(() => {
-    if ((!selected || data.locked) && editor?.isEditable) {
-      flush();
-      editor.setEditable(false, false);
-      dispatch(setActiveKeyboardScope(null));
-    }
-  }, [selected, data.locked, editor, flush, dispatch]);
+  useEffect(() => { editor?.setEditable(!data.locked, false); }, [editor, data.locked]);
   useEffect(() => {
     if (!editor || isEditing || pendingHtml.current !== null || data.content === lastInput.current) return;
     editor.commands.setContent(data.content || "", { emitUpdate: false });
@@ -95,18 +90,21 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
     }).finally(() => { editor.off("transaction", track); });
   };
 
-  const startEditing = () => {
-    if (!editor || data.locked) return;
-    setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
-    editor.setEditable(true, false); editor.commands.focus();
-  };
 
   return (
     <BaseNode id={id} type={type} data={data} label={data.label} selected={selected} minWidth={200} minHeight={200}>
-      <EmbeddedEditorFrame editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
-        keyboardScope="richText" selected={selected} onStartEditing={startEditing}
+      <EmbeddedEditorFrame directEditing editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
+        keyboardScope="richText" selected={selected} onStartEditing={() => {}}
         sx={{ backgroundColor: "#fff", boxSizing: "border-box", width: "100%", height: "100%", overflowY: "auto", position: "relative" }}>
-        <div className={`rich-text-frame${isEditing ? " is-editing nodrag" : ""}`}
+        <div className={`rich-text-frame nodrag${!data.locked ? " is-editing" : ""}`}
+          onPointerDownCapture={event => {
+            if (data.locked || !(event.target instanceof Element) || !event.target.closest(".rich-text-document")) return;
+            setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
+          }}
+          onFocusCapture={event => {
+            if (data.locked || event.target instanceof Element && event.target.closest(".rich-text-popup")) return;
+            setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
+          }}
           onBlur={event => {
             const next = event.relatedTarget;
             if (event.currentTarget.contains(next as Node | null)) return;
@@ -117,7 +115,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
           onContextMenu={event => { if (isEditing) event.stopPropagation(); }}
           onKeyDownCapture={(event) => {
             if (event.target instanceof Element && event.target.closest(".rich-text-popup")) return;
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stopEditing(); }
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stopEditing(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
           }}
           onPasteCapture={event => {
             const picked = Array.from(event.clipboardData.files);

@@ -7,7 +7,7 @@ import Styles from "./index.styles";
 import classes from "./index.module.css";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { beginNodeGesture, commitNodeGesture, onSelectNode, selectNodeById, selectNodes, selectSelectedNodes, selectSelectedEdges } from "@/state/Chart/chartSlice";
-import { selectActiveKeyboardScope, selectDragLockAxis, selectKeyboardKeys, selectToolMode, setDragLockAxis } from "@/state/Settings/settingsSlice";
+import { selectActiveKeyboardScope, selectDragLockAxis, selectKeyboardKeys, selectToolMode, setDragLockAxis, setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
 import type { RootState } from "@/state/store";
 import type { ChartNode } from "@/types/chart/nodes";
 import { connectionPoint, type Side } from "@/utils/rotation";
@@ -30,7 +30,7 @@ interface Props {
 const positions = { top: Position.Top, right: Position.Right, bottom: Position.Bottom, left: Position.Left };
 const sides: Side[] = ["top", "right", "bottom", "left"];
 
-const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, label, data }: Props) => {
+const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, label, data, type }: Props) => {
   const dispatch = useDispatch();
   const store = useStore<RootState>();
   const keyboardKeys = useSelector(selectKeyboardKeys);
@@ -82,7 +82,15 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
           rootRef={rootRef} minWidth={minWidth} minHeight={minHeight} /> : null}
       <Box data-id="rotated-node-content" sx={{ ...styles.container(selected, data.visible), transform: `rotate(${rotation}deg)` }}
         className={`${data.locked ? "nodrag" : ""} ${classes.rotatableNode}`}>
-        {data.baseNodeComponent?.showHeader ? <NodeHeader label={label} /> : null}
+        {data.baseNodeComponent?.showHeader || type === "richText" || type === "code" ? <Box className={type === "richText" || type === "code" ? "editor-drag-handle" : undefined}
+          tabIndex={type === "richText" || type === "code" ? 0 : undefined} aria-label={`Move ${label}`} title={`Drag to move ${label}`}
+          onPointerDownCapture={() => {
+            if (type !== "richText" && type !== "code") return;
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            dispatch(setActiveKeyboardScope(null));
+          }} sx={!data.baseNodeComponent?.showHeader ? { height: 16, overflow: "hidden", cursor: "grab", flexShrink: 0, "& > div": { minHeight: 16, height: 16 }, "& svg": { fontSize: 16 } } : { cursor: "grab" }}>
+          <NodeHeader label={data.baseNodeComponent?.showHeader ? label : ""} />
+        </Box> : null}
         <Box sx={{ overflow: "hidden", display: "flex", width: "100%", height: "100%" }}>{children}</Box>
       </Box>
       {sides.flatMap((side) => {
