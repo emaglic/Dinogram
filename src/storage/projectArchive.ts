@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzip, zip, type Zippable } from "fflate";
 import { FORMAT_VERSION, MAX_ASSETS, MAX_FILE_BYTES, MAX_JSON_BYTES, MAX_PROJECT_BYTES, assertSize, type AssetInfo, type ProjectDocument, type StoredAsset } from "./types.ts";
+import { richTextAssetIds } from "./richTextAssets.ts";
 
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 const nodeTypes = new Set(["shape", "text", "richText", "image", "video", "drawing", "code", "web", "group"]);
@@ -38,7 +39,10 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
       requireValue(media.assetId === undefined || text(media.assetId) && idPattern.test(media.assetId), "Invalid file reference.");
       if (node.type === "image") requireValue(text(media.size), "Invalid image sizing.");
     }
-    if (node.type === "richText") requireValue(text(data.content) && !/<img\b[^>]*\bsrc\s*=\s*["']?blob:/i.test(data.content), "Invalid text image source.");
+    if (node.type === "richText") {
+      requireValue(text(data.content), "Invalid text content.");
+      richTextAssetIds(data.content);
+    }
     if (node.type === "web") requireValue(text(data.url) && (!data.url || /^https?:\/\//i.test(data.url)), "Web embeds require an HTTP or HTTPS link.");
     if (node.type === "text") requireValue(object(data.text) && text(data.text.value) && text(data.text.align) && text(data.text.size) && text(data.text.color) && finite(data.text.opacity) && object(data.fill), "Invalid text content.");
     if (node.type === "code") requireValue(object(data.code) && text(data.code.value) && text(data.code.language), "Invalid code content.");
@@ -57,6 +61,7 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
 
 export function referencedAssetIds(document: ProjectDocument) {
   return document.chart.nodes.flatMap(node => {
+    if (node.type === "richText") return richTextAssetIds(String(node.data.content ?? ""));
     const data = node.type === "image" ? node.data.image : node.type === "video" ? node.data.video : undefined;
     return object(data) && text(data.assetId) && !data.src ? [data.assetId] : [];
   });
