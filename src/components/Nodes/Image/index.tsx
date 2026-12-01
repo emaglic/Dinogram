@@ -7,6 +7,7 @@ import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 import shapeMap from "@/map/shape-map";
 import useAssetSource from "@/hooks/useAssetSource";
+import MediaPlaceholder from "@/components/ProjectFiles/MediaPlaceholder";
 
 const minWidth = 10;
 const minHeight = 10;
@@ -45,7 +46,7 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
           )}`,
         }}
       >
-        {!source.url ? (
+        {!data.image.src && !data.image.assetId ? <MediaPlaceholder id={id} kind="image" locked={data.locked} /> : !source.url ? (
           <Box
             sx={{
               ...styles.noSource,

@@ -112,7 +112,9 @@ function Chart() {
     <>
       <CanvasFileInput><Box sx={{ height: "100%" }}
         onContextMenu={(evt: MouseEvent<HTMLElement>): void => {
-          handleContextMenuOpen(evt);
+          evt.preventDefault();
+          const id = evt.target instanceof Element ? evt.target.closest(".react-flow__node")?.getAttribute("data-id") : null;
+          handleContextMenuOpen(evt, nodes.find(node => node.id === id));
         }}
       >
         <ReactFlow

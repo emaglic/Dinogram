@@ -10,6 +10,7 @@ import shapeMap from "@/map/shape-map";
 import { useSelector } from "react-redux";
 import { selectIsDragging } from "@/state/Settings/settingsSlice";
 import useAssetSource from "@/hooks/useAssetSource";
+import MediaPlaceholder from "@/components/ProjectFiles/MediaPlaceholder";
 
 // React Player 2 exposes a nested default under native CommonJS interop.
 const Player: typeof ReactPlayer = typeof ReactPlayer === "function"
@@ -52,10 +53,10 @@ const ImageNode = ({ id, selected, type, data }: CanvasNodeProps<ReturnType<type
         }}
       >
         <Box sx={styles.videoContainer}>
-          {data.video.assetId && !data.video.src
-            ? source.url && <video src={source.url} controls preload="metadata" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-            : <Player url={source.url} controls style={styles.video} />}
-          {!source.url ? (
+          {source.url ? data.video.assetId && !data.video.src
+            ? <video src={source.url} controls preload="metadata" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+            : <Player url={source.url} controls style={styles.video} /> : null}
+          {!data.video.src && !data.video.assetId ? <MediaPlaceholder id={id} kind="video" locked={data.locked} /> : !source.url ? (
             <Box
               sx={{
                 ...styles.noSource,

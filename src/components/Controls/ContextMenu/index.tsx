@@ -21,10 +21,16 @@ import {
   selectCanUngroupSelectedNodes,
   selectSelectedEdges,
   selectSelectedNodes,
+  selectNodes,
   ungroupSelectedNodes,
 } from "@/state/Chart/chartSlice";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { selectClipboard, setClipboard } from "@/state/Settings/settingsSlice";
+import useProjectFiles from "@/hooks/useProjectFiles";
+import useMediaFill from "@/components/ProjectFiles/useMediaFill";
+import { emptyMediaKind } from "@/utils/mediaTarget";
+import { readMediaClipboard } from "@/storage/mediaClipboard";
+import type { RootState } from "@/state/store";
 
 const ContextMenu = ({ position, handleClose, payload }: {
   position: { top: number; left: number } | null;
@@ -38,6 +44,12 @@ const ContextMenu = ({ position, handleClose, payload }: {
   const canUngroup = useSelector(selectCanUngroupSelectedNodes);
   const clipboard = useSelector(selectClipboard);
   const reactFlow = useReactFlow();
+  const files = useProjectFiles();
+  const fill = useMediaFill();
+  const store = useStore<RootState>();
+  const allNodes = useSelector(selectNodes);
+  const mediaTarget = payload?.data.type === "node" ? allNodes.find(node => node.id === payload.id) : undefined;
+  const targetKind = emptyMediaKind(mediaTarget);
 
   const handleDuplicate = () => {
     const [dupNodes] = getToDuplicate(nodes, edges, payload);
@@ -94,6 +106,15 @@ const ContextMenu = ({ position, handleClose, payload }: {
       }
     >
       <MenuList>
+        {mediaTarget && targetKind && <MenuItem disabled={!files.active || !!files.busy || mediaTarget.data.locked || !mediaTarget.data.visible}
+          onClick={() => {
+            const id = mediaTarget.id, kind = targetKind, projectId = store.getState().project.id;
+            handleClose();
+            void files.run(`Pasting ${kind}…`, async () => { const incoming = await readMediaClipboard(kind); await fill(id, incoming, { projectId }); });
+          }}>
+          <ListItemIcon><ContentPaste fontSize="small" /></ListItemIcon>
+          <ListItemText>{targetKind === "image" ? "Paste Image" : "Paste Video"}</ListItemText>
+        </MenuItem>}
         {nodes.length ? (
           <MenuItem onClick={handleCopy}>
             <ListItemIcon>

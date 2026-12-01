@@ -1,4 +1,4 @@
-import { onSelectNode } from "@/state/Chart/chartSlice";
+import { onSelectNode, onSelectEdge } from "@/state/Chart/chartSlice";
 import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
@@ -23,14 +23,14 @@ const useContextMenu = () => {
     // evt.preventDefault();
 
     if (_payload && !_payload.selected) {
-      dispatch(onSelectNode({ id: _payload?.id, keyboardKeys }));
+      dispatch((_payload.data.type === "edge" ? onSelectEdge : onSelectNode)({ id: _payload.id, keyboardKeys }));
     }
 
     setPosition({
       top: evt.clientY,
       left: evt.clientX,
     });
-    if (_payload) setPayload(_payload);
+    setPayload(_payload ?? null);
   };
 
   const handleCaptureContextMenu = (evt: MouseEvent) => {
@@ -51,6 +51,7 @@ const useContextMenu = () => {
 
   const handleClose = () => {
     setPosition(null);
+    setPayload(null);
   };
 
   return [handleOpen, handleClose, position, payload] as const;
