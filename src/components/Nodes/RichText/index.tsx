@@ -16,6 +16,7 @@ import { richTextExtensions } from "./editorExtensions";
 import Toolbar from "./Toolbar";
 import DocumentTools, { type DocumentToolsHandle } from "./DocumentTools";
 import "./editor.css";
+import { registerEditorHistory } from "@/utils/editorHistory";
 
 type Props = CanvasNodeProps<ReturnType<typeof factory>["data"]>;
 
@@ -67,6 +68,14 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
   }, [editor, data.content, isEditing]);
   useEffect(() => () => flush(), [flush]);
   useEffect(() => registerPendingEditor(flush), [flush]);
+  useEffect(() => {
+    if (!editor) return;
+    return registerEditorHistory(editor.view.dom, {
+      release: stopEditing,
+      undo: () => { editor.chain().focus().undo().run(); }, redo: () => { editor.chain().focus().redo().run(); },
+      focus: () => { if (!editor.isDestroyed) editor.commands.focus(); }, canUndo: () => !editor.isDestroyed && editor.isEditable && editor.can().undo(), canRedo: () => !editor.isDestroyed && editor.isEditable && editor.can().redo(),
+    });
+  }, [editor, stopEditing]);
 
   const insertImages = (picked: File[]) => {
     if (!editor || editor.isDestroyed || !editor.isEditable || files.busy) return;

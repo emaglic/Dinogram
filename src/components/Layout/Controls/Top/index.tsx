@@ -35,15 +35,15 @@ const TopControls = () => {
   const canUngroup = useSelector(selectCanUngroupSelectedNodes);
 
   return (
-    <Box sx={styles.container}>
-      <Box sx={styles.section}>
+    <Box sx={styles.container} aria-label="Canvas actions">
+      <Box sx={styles.section} data-toolbar-group="history" role="group" aria-label="Canvas history">
         <Undo />
         <Redo />
-        <TransformTools />
       </Box>
+      <Box sx={styles.section} data-toolbar-group="tools"><TransformTools /></Box>
       {nodes.length > 1 && (
         <>
-          <Box sx={styles.section}>
+          <Box sx={styles.section} data-toolbar-group="alignment" role="group" aria-label="Alignment">
             <AlignLeft />
             <AlignCenterHorz />
             <AlignRight />
@@ -51,18 +51,18 @@ const TopControls = () => {
             <AlignCenterVert />
             <AlignBottom />
           </Box>
-          <Box sx={styles.section}>
+          <Box sx={styles.section} data-toolbar-group="distribution" role="group" aria-label="Distribution">
             <DistributeHorizontal />
             <DistributeVertical />
           </Box>
-          <Box sx={styles.section}>
+          <Box sx={styles.section} data-toolbar-group="spacing" role="group" aria-label="Spacing">
             <CompressHorizontal />
             <CompressVertical />
             <ExpandHorizontal />
             <ExpandVertical />
           </Box>
           {(canGroup || canUngroup) && (
-            <Box sx={styles.section}>
+            <Box sx={styles.section} data-toolbar-group="grouping" role="group" aria-label="Grouping">
               <GroupSelected />
               <UngroupSelected />
             </Box>
@@ -70,7 +70,7 @@ const TopControls = () => {
         </>
       )}
       {nodes.length <= 1 && canUngroup && (
-        <Box sx={styles.section}>
+        <Box sx={styles.section} data-toolbar-group="grouping" role="group" aria-label="Grouping">
           <UngroupSelected />
         </Box>
       )}

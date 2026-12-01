@@ -1,0 +1,17 @@
+﻿.application-header-row { display:flex; align-items:center; gap:10px; height:36px; min-width:0; padding:0 10px; }
+.application-logo { flex:0 0 auto; display:flex; align-items:center; }
+.application-menubar { display:flex; align-items:center; gap:1px; flex-shrink:0; }
+.application-menu-button { border:0; background:transparent; color:inherit; padding:5px 9px; border-radius:4px; cursor:pointer; font:13px/20px Arial,sans-serif; height:30px; }
+.application-menu-button:hover,.application-menu-button[aria-expanded="true"] { background:#8882; }
+.application-menu-button:focus-visible { outline:2px solid #83ac51; outline-offset:-2px; }
+.application-project-name.MuiTypography-root { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font:500 13px/20px Arial,sans-serif; }
+.application-save-status { font:11px/16px Arial,sans-serif; opacity:.7; white-space:nowrap; flex-shrink:0; }
+.application-save-status.has-error { color:#dd655b; opacity:1; }
+.application-menu-paper { min-width:220px; max-width:calc(100vw - 16px); border:1px solid #8883; border-radius:7px !important; }
+.application-menu-paper .MuiMenuItem-root { min-height:32px; font-size:13px; gap:4px; }
+.app-menu-check { display:inline-block; width:14px; flex-shrink:0; }
+.app-menu-shortcut { margin-left:auto; padding-left:24px; font-size:11px; opacity:.6; }
+.application-menu-tabs { display:flex; padding:4px 8px 8px; gap:3px; border-bottom:1px solid #8883; }
+.application-menu-tabs button { border:0; background:transparent; color:inherit; border-radius:4px; padding:6px 10px; cursor:pointer; }
+.application-menu-tabs button[aria-pressed="true"] { background:#83ac5133; }
+@media(max-width:520px) { .application-header-row { gap:7px; padding:0 7px; } .application-save-status { font-size:10px; } .application-project-name.MuiTypography-root { text-align:left; } }

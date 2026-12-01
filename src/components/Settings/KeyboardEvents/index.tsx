@@ -16,6 +16,9 @@ const editableElementSelector = [
   ".ql-toolbar",
   ".monaco-editor",
   "[data-dinogram-keyboard-scope]",
+  '[role="menu"]',
+  '[role="menubar"]',
+  ".application-menu-paper",
 ].join(",");
 
 const isEditableElementActive = () => {

@@ -25,7 +25,7 @@ const Main = ({ initialPicker = false }: { initialPicker?: boolean }) => {
         <ProjectFilesProvider initialPicker={initialPicker}>
         <KeyboardEvents />
         <Box sx={styles.container}>
-          <Header />
+          <Header leftExpanded={leftPanelExpanded} rightExpanded={rightPanelExpanded} toggleLeft={() => setLeftPanelExpanded(value => !value)} toggleRight={() => setRightPanelExpanded(value => !value)} />
           <TopControls />
           <Box
             sx={{

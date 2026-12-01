@@ -13,6 +13,7 @@ import {
   setActiveKeyboardScope,
 } from "@/state/Settings/settingsSlice";
 import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
+import { registerEditorHistory } from "@/utils/editorHistory";
 
 const minWidth = 10;
 const minHeight = 10;
@@ -73,8 +74,18 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
     dispatch(setActiveKeyboardScope(null));
   };
 
-  const handleEditorDidMount: OnMount = (editor) => {
+  const handleEditorDidMount: OnMount = (editor, monaco) => {
     ref.current = editor;
+    const element = editor.getDomNode();
+    if (element) {
+      const unregister = registerEditorHistory(element, {
+        release: stopEditing,
+        undo: () => { editor.trigger("application-menu", "undo", null); requestAnimationFrame(() => editor.focus()); },
+        redo: () => { editor.trigger("application-menu", "redo", null); requestAnimationFrame(() => editor.focus()); },
+        focus: () => editor.focus(), canUndo: () => !editor.getOption(monaco.editor.EditorOption.readOnly) && !!editor.getModel()?.canUndo(), canRedo: () => !editor.getOption(monaco.editor.EditorOption.readOnly) && !!editor.getModel()?.canRedo(),
+      });
+      editor.onDidDispose(unregister);
+    }
 
     editor.onDidFocusEditorText(() => {
       setIsEditing(true);

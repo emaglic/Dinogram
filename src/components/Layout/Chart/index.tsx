@@ -1,5 +1,5 @@
 import type { ChartNode } from "@/types/chart/nodes";
-import { MouseEvent, useMemo, useRef, useState } from "react";
+import { MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import type { RootState } from "@/state/store";
 import { flushPendingEdits } from "@/storage/pendingEdits";
@@ -31,6 +31,7 @@ import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
 import { getStackedNodes } from "@/utils/layerOrder";
 import CanvasFileInput from "@/components/ProjectFiles/CanvasFileInput";
+import "./selection.css";
 
 const editorDragNodes = new WeakMap<ChartNode, ChartNode>();
 function withEditorDragHandle(node: ChartNode) {
@@ -50,6 +51,38 @@ function Chart() {
   const [fitInitialView] = useState(() => nodes.length > 0);
   const edges = useSelector(selectEdges);
   const nodeGestureStartNodesRef = useRef<typeof nodes | null>(null);
+  const selectionGuard = useRef(false);
+  const beginCanvasGesture = useCallback(() => {
+    selectionGuard.current = true;
+    document.body.classList.add("dinogram-canvas-gesture");
+    window.getSelection()?.removeAllRanges();
+  }, []);
+  const endCanvasGesture = useCallback(() => {
+    if (!selectionGuard.current) return;
+    window.getSelection()?.removeAllRanges();
+    selectionGuard.current = false;
+    document.body.classList.remove("dinogram-canvas-gesture");
+  }, []);
+  useEffect(() => {
+    const preventSelection = (event: Event) => { if (selectionGuard.current && event.cancelable) event.preventDefault(); };
+    const finish = (event: Event) => { preventSelection(event); endCanvasGesture(); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") endCanvasGesture(); };
+    window.addEventListener("selectstart", preventSelection, true);
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+    window.addEventListener("mouseup", finish, true);
+    window.addEventListener("blur", endCanvasGesture);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      window.removeEventListener("selectstart", preventSelection, true);
+      window.removeEventListener("pointerup", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+      window.removeEventListener("mouseup", finish, true);
+      window.removeEventListener("blur", endCanvasGesture);
+      window.removeEventListener("keydown", escape, true);
+      endCanvasGesture();
+    };
+  }, [endCanvasGesture]);
 
   // For light / dark mode
   const mode = useSelector(selectProject).mode;
@@ -75,6 +108,7 @@ function Chart() {
   };
 
   const onNodeDragStart = (event: globalThis.MouseEvent | TouchEvent) => {
+    beginCanvasGesture();
     clearActiveEditorScope();
     flushPendingEdits();
     nodeGestureStartNodesRef.current = selectNodes(store.getState()).map((node) => ({
@@ -112,6 +146,7 @@ function Chart() {
   };
 
   const onNodeDragStop = () => {
+    endCanvasGesture();
     dispatch(setDragLockAxis(null));
 
     if (nodeGestureStartNodesRef.current) {
@@ -123,6 +158,11 @@ function Chart() {
   return (
     <>
       <CanvasFileInput><Box sx={{ height: "100%" }}
+        onPointerDownCapture={event => {
+          if (event.button !== 0 || !event.shiftKey || !(event.target instanceof Element)) return;
+          if (event.target.closest('input,textarea,select,[contenteditable="true"],.monaco-editor,.editor-drag-handle')) return;
+          beginCanvasGesture();
+        }}
         onContextMenu={(evt: MouseEvent<HTMLElement>): void => {
           evt.preventDefault();
           const id = evt.target instanceof Element ? evt.target.closest(".react-flow__node")?.getAttribute("data-id") : null;
@@ -136,6 +176,8 @@ function Chart() {
           edgeTypes={edgeTypes}
           colorMode={colorMode}
           selectionOnDrag={true}
+          onSelectionStart={() => { clearActiveEditorScope(); beginCanvasGesture(); }}
+          onSelectionEnd={endCanvasGesture}
           nodesDraggable={toolMode === "select"}
           selectionMode={SelectionMode.Partial}
           // Monaco's native edit context is a div, which canvas input detection misses.

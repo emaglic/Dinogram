@@ -1,5 +1,4 @@
-import { useRef, useState } from "react";
-import { Box } from "@mui/material";
+import { Box, IconButton, Tooltip } from "@mui/material";
 import LayersPanel from "../Panels/Layers";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
@@ -40,9 +39,6 @@ const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
   const theme = useTheme();
   const styles = Styles(theme);
 
-  const containerRef = useRef(null);
-  const [showContent, setShowContent] = useState(expanded);
-
   const tabs = [
     {
       label: "Layers",
@@ -63,30 +59,25 @@ const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
 
   return (
     <Box
-      ref={containerRef}
       sx={styles.container(side, expanded)}
-      onTransitionEnd={() => {
-        if (expanded) {
-          setShowContent(true);
-        } else {
-          setShowContent(false);
-        }
-        /* if (containerRef.current) {
-          console.log(containerRef.current?.offsetWidth);
-        } */
-      }}
+      data-sidebar={side}
     >
-      <Box
+      <Tooltip title={`${expanded ? "Collapse" : "Expand"} ${side === "left" ? "Layers" : "Properties"} sidebar`}>
+      <IconButton
+        aria-label={`${expanded ? "Collapse" : "Expand"} ${side === "left" ? "Layers" : "Properties"} sidebar`}
+        aria-expanded={expanded} aria-controls={`${side}-sidebar-content`}
         sx={styles.expandButton(side)}
         onClick={() => {
           setExpanded(!expanded);
         }}
       >
         <ExpandButton side={side} expanded={expanded} />
-      </Box>
-      {expanded && showContent && (
+      </IconButton></Tooltip>
+      <Box id={`${side}-sidebar-content`} sx={{ width: "100%", height: "100%", overflow: "hidden" }}>
+      {expanded && (
         <AutoTabs iconOnly={true} tabs={tabs} defaultTab={defaultTab} />
       )}
+      </Box>
     </Box>
   );
 };

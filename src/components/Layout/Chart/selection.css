@@ -1,0 +1,8 @@
+/* Canvas gestures must never grow the browser's text selection across editors/UI.
+   Remove this temporary override on release/cancel/blur; editing stays selectable. */
+body.dinogram-canvas-gesture,
+body.dinogram-canvas-gesture * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+body.dinogram-canvas-gesture iframe { pointer-events: none !important; }
