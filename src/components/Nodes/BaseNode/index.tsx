@@ -7,7 +7,7 @@ import Styles from "./index.styles";
 import classes from "./index.module.css";
 import { useDispatch, useSelector } from "react-redux";
 import { onSelectNode, selectNodeById } from "@/state/Chart/chartSlice";
-import { selectActiveKeyboardScope, selectKeyboardKeys, selectToolMode, setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
+import { selectActiveKeyboardScope, selectEnteredGroup, selectKeyboardKeys, selectToolMode, setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
 import type { RootState } from "@/state/store";
 import type { BaseNodeData } from "@/types/chart/nodes/base";
 import { localMatrix } from "@/utils/affine";
@@ -38,6 +38,8 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
   const node = useSelector((state: RootState) => selectNodeById(state, id));
   const mode = useSelector(selectToolMode);
   const editorScope = useSelector(selectActiveKeyboardScope);
+  const enteredGroup=useSelector(selectEnteredGroup);
+  const interactive=!!node && node.id!==enteredGroup && (node.parentId??null)===enteredGroup;
   const updateNodeInternals = useUpdateNodeInternals();
   const rotation = data.rotation || 0;
   const width = node?.width ?? node?.measured?.width ?? minWidth;
@@ -74,8 +76,8 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
         const direction=Math.abs(nx)>Math.abs(ny)?(nx>0?"right":"left"):(ny>0?"bottom":"top");
         return (["target", "source"] as const).map((type) => <Handle
           key={`${side}-${type}`} id={`${side}-handle-${type}`} type={type} position={positions[direction]}
-          className={`${classes.handle} ${hovered && mode === "select" ? "" : classes.handleHidden}`}
-          isConnectable={mode === "select" && !data.locked && !editorScope}
+          className={`${classes.handle} ${hovered && interactive && mode === "select" ? "" : classes.handleHidden}`}
+          isConnectable={interactive && mode === "select" && !data.locked && !editorScope}
           style={{ left: x, top: y, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }} />);
       })}
     </Box>

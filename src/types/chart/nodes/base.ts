@@ -21,6 +21,7 @@ export interface BaseNodeData {
   locked: boolean;
   iconKey: string;
   rotation: number;
+  contentAssetId?: string;
   affine?: [number, number, number, number];
   contentScale?: { x: number; y: number };
   groupBackground?: { color: string; opacity: number };

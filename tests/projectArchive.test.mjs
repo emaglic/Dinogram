@@ -51,3 +51,32 @@ test('nested groups with affine geometry and optional backgrounds survive portab
     bad();assert.throws(()=>validateDocument(doc),/groups|levels|cyclic/i);
   }
 });
+
+test('unplaced document assets and embedded resources round trip without repeated placement bodies',async()=>{
+  const before=document();
+  const defaults={width:300,height:200,data:{type:'node',label:'Draft',iconKey:'richText',zIndex:0,visible:true,locked:false,baseNodeComponent:{showHeader:true}}};
+  before.chart.contentAssets=[{id:'draft',kind:'richText',name:'Unplaced research',content:'<p>Retained</p><img src="dinogram-asset:photo">',defaults}];
+  const blob=await exportProjectFile(before,assets());
+  const restored=await importProjectFile(blob);assert.equal(restored.document.chart.contentAssets[0].content,before.chart.contentAssets[0].content);
+  assert.equal(restored.document.chart.nodes.some(n=>n.data.contentAssetId==='draft'),false);
+  const rich=before.chart.nodes.find(n=>n.type==='richText');rich.data.contentAssetId='draft';rich.data.content=before.chart.contentAssets[0].content;
+  const linked=await exportProjectFile(before,assets()),entries=unzipSync(new Uint8Array(await linked.arrayBuffer())),packed=JSON.parse(strFromU8(entries['project.json']));
+  assert.equal(packed.chart.nodes.find(n=>n.type==='richText').data.content,'');
+  const again=await importProjectFile(linked);assert.equal(again.document.chart.nodes.find(n=>n.type==='richText').data.content,before.chart.contentAssets[0].content);
+  await assert.rejects(exportProjectFile(before,assets().filter(a=>a.id!=='photo')),/missing/);
+});
+test('import/export rejects missing document references and malformed content library entries',async()=>{
+  const before=document();before.chart.nodes.find(n=>n.type==='richText').data.contentAssetId='absent';
+  assert.throws(()=>validateDocument(before),/content asset/);
+  before.chart.nodes.find(n=>n.type==='richText').data.contentAssetId=undefined;
+  before.chart.contentAssets=[{id:'bad',kind:'code',name:'Bad code',content:'x',defaults:{width:100,height:100,data:{}}}];
+  assert.throws(()=>validateDocument(before),/language/);
+});
+
+test('packed linked media uses its canonical URL instead of a dormant local fallback reference',async()=>{
+  const before=document(),image=before.chart.nodes.find(n=>n.type==='image');
+  image.data.image={src:'https://example.com/photo.png',assetId:'unavailable-fallback',size:'cover'};image.data.contentAssetId='link';
+  before.chart.contentAssets=[{id:'link',kind:'image',name:'Online photo',content:'https://example.com/photo.png',defaults:{width:200,height:100,data:{stroke}}}];
+  const restored=await importProjectFile(await exportProjectFile(before,[]));
+  assert.equal(restored.document.chart.nodes.find(n=>n.type==='image').data.image.src,'https://example.com/photo.png');
+});

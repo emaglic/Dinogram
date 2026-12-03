@@ -87,7 +87,7 @@ export default function Header({ leftExpanded, rightExpanded, toggleLeft, toggle
       ]}
       {active==='Edit' && [item('Undo',()=>{setActive(null);if(history)history.undo();else canvas(()=>dispatch(undo()))},!canUndo, 'Ctrl/Cmd+Z'),item('Redo',()=>{setActive(null);if(history)history.redo();else canvas(()=>dispatch(redo()))},!canRedo,'Ctrl/Cmd+Shift+Z'),<Divider key="edit"/>,
         item('Duplicate elements',()=>canvas(()=>dispatch(duplicateNodes(selection))),!hasSelection||!!history||busy),
-        item('Delete elements',()=>canvas(()=>{dispatch(deleteNodes());dispatch(deleteEdges())}),!hasSelection||!!history||busy),
+        item('Remove from canvas',()=>canvas(()=>{dispatch(deleteNodes());dispatch(deleteEdges())}),!hasSelection||!!history||busy),
         <Divider key="groups"/>,item('Group elements',()=>canvas(()=>dispatch(groupSelectedNodes())),!selectCanGroupSelectedNodes(state)||!!history||busy,/Mac|iPhone|iPad/.test(navigator.platform)?"⌘G":"Ctrl+G"),item('Ungroup elements',()=>canvas(()=>dispatch(ungroupSelectedNodes())),!selectCanUngroupSelectedNodes(state)||!!history||busy,/Mac|iPhone|iPad/.test(navigator.platform)?"⇧⌘G":"Ctrl+Shift+G"),
       ]}
       {active==='Insert' && [item('Shapes...',()=>{close(false);setShapes(true)},!files.active||busy),...Object.entries(nodeTypes).map(([key,value])=>item(value.label,()=>insert(key as keyof typeof nodeTypes),!files.active||busy)),<Divider key="assets"/>,item('Assets...',()=>{close(false);files.setAssetsOpen(true)},!files.active||busy)]}

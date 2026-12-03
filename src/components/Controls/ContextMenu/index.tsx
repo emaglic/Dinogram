@@ -177,7 +177,7 @@ const ContextMenu = ({ position, handleClose, payload }: {
             <ListItemIcon>
               <DeleteIcon fontSize="small" />
             </ListItemIcon>
-            <ListItemText>Delete</ListItemText>
+            <ListItemText>Remove from canvas</ListItemText>
             {/* <Typography variant="body2" sx={{ color: "text.secondary" }}>
             ⌘C
           </Typography> */}

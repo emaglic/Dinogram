@@ -3,7 +3,7 @@ import { useDispatch, useSelector, useStore } from "react-redux";
 import { Alert, Backdrop, Box, Button, CircularProgress, Snackbar, Typography } from "@mui/material";
 import { selectProject, updateProject } from "@/state/Project/projectSlice";
 import { loadChart, selectChart } from "@/state/Chart/chartSlice";
-import { setActiveKeyboardScope, setToolMode } from "@/state/Settings/settingsSlice";
+import { setActiveKeyboardScope, setEnteredGroup, setToolMode } from "@/state/Settings/settingsSlice";
 import type { RootState } from "@/state/store";
 import { createAsyncAutosaver, type SaveStatus } from "@/storage/asyncAutosave";
 import { createProject, getProject, getAssets, addAssets, listAssets, saveProject } from "@/storage/repository";
@@ -84,6 +84,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
     dispatch(updateProject(record.project));
     dispatch(loadChart(record.chart));
     dispatch(setActiveKeyboardScope(null));
+    dispatch(setEnteredGroup(null));
     dispatch(setToolMode("select"));
     setSession({ id: record.id, revision: record.revision });
     setAssets(files); setPickerOpen(false); setAssetsOpen(false); setError("");
@@ -92,6 +93,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
   const importProject = async (file: File) => {
     const imported = await importProjectFile(file);
     if (imported.document.chart.nodes.some(node => !Object.prototype.hasOwnProperty.call(shapeMap, node.data.iconKey)) || imported.document.chart.edges.some(edge => !Object.prototype.hasOwnProperty.call(shapeMap, edge.data.iconKey))) throw new Error("This project contains an unsupported element icon.");
+    if(imported.document.chart.contentAssets?.some(asset=>asset.defaults.data.iconKey!==undefined&&!Object.prototype.hasOwnProperty.call(shapeMap,String(asset.defaults.data.iconKey))))throw new Error("This project contains an unsupported asset icon.");
     await flush();
     const record = await createProject(imported.document, imported.assets);
     await openProject(record);
@@ -102,6 +104,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
     dispatch(updateProject(getNewProject("")));
     dispatch(loadChart(getNewChart()));
     dispatch(setActiveKeyboardScope(null));
+    dispatch(setEnteredGroup(null));
     setAssets([]);
     setPickerOpen(true);
   };

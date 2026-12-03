@@ -348,3 +348,59 @@ test('deleting a group removes descendant connection endpoints and undo restores
   assert.equal(state.present.nodes.length,0);assert.equal(state.present.edges.length,0);
   state=reduce(state,actions.undo());assert.deepEqual(state.present.nodes,before.nodes);assert.deepEqual(state.present.edges,before.edges);
 });
+
+test('shared documents survive all placements being removed and are re-added with latest content',()=>{
+  let state=fresh();const first=state.present.nodes.find(n=>n.type==='richText'),id=first.data.contentAssetId;
+  state=reduce(state,actions.createNode({...first,id:'linked-document',position:{x:850,y:500},selected:false}));
+  state=reduce(state,actions.updateNodeDataWithoutHistory({id:first.id,data:{content:'<p>Shared latest draft</p>'}}));
+  assert.equal(state.present.nodes.find(n=>n.id==='linked-document').data.content,'<p>Shared latest draft</p>');
+  state=reduce(state,actions.deleteNodes(state.present.nodes.filter(n=>n.data.contentAssetId===id)));
+  assert.ok(state.contentAssets.some(a=>a.id===id&&a.content==='<p>Shared latest draft</p>'));
+  state=reduce(state,actions.updateContentAsset({id,content:'<p>Updated while unplaced</p>'}));
+  state=reduce(state,actions.createNode({...first,id:'restored-document'}));
+  assert.equal(state.present.nodes.find(n=>n.id==='restored-document').data.content,'<p>Updated while unplaced</p>');
+  assert.equal(state.present.nodes.find(n=>n.id==='restored-document').data.contentAssetId,id);
+});
+test('asset undo is shared and canvas undo restores placements without rolling content back',()=>{
+  let state=fresh();const first=state.present.nodes.find(n=>n.type==='richText'),id=first.data.contentAssetId,original=first.data.content;
+  state=reduce(state,actions.createNode({...first,id:'linked-history'}));
+  state=reduce(state,actions.updateNodeDataWithoutHistory({id:first.id,data:{content:'<p>One shared edit</p>'}}));
+  state=reduce(state,actions.undoContentAsset(id));
+  assert.ok(state.present.nodes.filter(n=>n.data.contentAssetId===id).every(n=>n.data.content===original));
+  state=reduce(state,actions.redoContentAsset(id));
+  assert.ok(state.present.nodes.filter(n=>n.data.contentAssetId===id).every(n=>n.data.content==='<p>One shared edit</p>'));
+  state=reduce(state,actions.undo());assert.equal(state.present.nodes.some(n=>n.id==='linked-history'),false);
+  state=reduce(state,actions.updateContentAsset({id,content:'<p>Newer canonical content</p>'}));
+  state=reduce(state,actions.redo());
+  assert.equal(state.present.nodes.find(n=>n.id==='linked-history').data.content,'<p>Newer canonical content</p>');
+});
+test('shared code language/content do not share placement geometry or appearance',()=>{
+  let state=fresh();const base=state.present.nodes.find(n=>n.type==='richText');
+  const code={...base,id:'code-source',type:'code',data:{...base.data,contentAssetId:undefined,code:{value:'const x=1;',language:'javascript'}}};
+  state=reduce(state,actions.createNode(code));const first=state.present.nodes.find(n=>n.id==='code-source');
+  state=reduce(state,actions.createNode({...first,id:'code-second',width:700,position:{x:900,y:200}}));
+  state=reduce(state,actions.updateNodeData({id:'code-source',data:{code:{value:'print(2)',language:'python'}}}));
+  const second=state.present.nodes.find(n=>n.id==='code-second');assert.deepEqual(second.data.code,{value:'print(2)',language:'python'});assert.equal(second.width,700);assert.deepEqual(second.position,{x:900,y:200});
+});
+test('opening a different project cannot leak prior content-library assets or undo',()=>{
+  let state=fresh();assert.ok(state.contentAssets.length);
+  state=reduce(state,actions.loadChart({nodes:[],edges:[],timestamp:1}));assert.deepEqual(state.contentAssets,[]);assert.deepEqual(state.contentHistory,[]);
+});
+
+test('linked media shares its source while file replacement detaches only that placement',()=>{
+  let state=fresh();const template=state.present.nodes.find(n=>n.type==='image');
+  state=reduce(state,actions.createNode({...template,id:'link-one',data:{...template.data,contentAssetId:undefined,image:{src:'https://example.com/a.png',size:'contain'}}}));
+  const first=state.present.nodes.find(n=>n.id==='link-one'),assetId=first.data.contentAssetId;
+  state=reduce(state,actions.createNode({...first,id:'link-two',data:{...first.data,image:{...first.data.image,size:'cover'}}}));
+  state=reduce(state,actions.updateNodeData({id:'link-one',data:{image:{src:'https://example.com/b.png',size:'contain'}}}));
+  assert.equal(state.present.nodes.find(n=>n.id==='link-two').data.image.src,'https://example.com/b.png');assert.equal(state.present.nodes.find(n=>n.id==='link-two').data.image.size,'cover');
+  state=reduce(state,actions.updateNodeData({id:'link-one',data:{image:{src:'',assetId:'local-file',size:'contain'}}}));
+  const local=state.present.nodes.find(n=>n.id==='link-one');assert.equal(local.data.image.src,'');assert.equal(local.data.image.assetId,'local-file');assert.equal(local.data.contentAssetId,undefined);
+  state=reduce(state,actions.undo());assert.equal(state.present.nodes.find(n=>n.id==='link-one').data.image.src,'https://example.com/b.png');
+  state=reduce(state,actions.redo());assert.equal(state.present.nodes.find(n=>n.id==='link-one').data.image.src,'');assert.equal(state.present.nodes.find(n=>n.id==='link-one').data.image.assetId,'local-file');
+  assert.equal(state.contentAssets.find(a=>a.id===assetId).content,'https://example.com/b.png');
+  state=reduce(state,actions.updateNodeData({id:'link-one',data:{image:{src:'https://example.com/c.png',size:'contain'}}}));
+  assert.equal(state.present.nodes.find(n=>n.id==='link-one').data.image.src,'https://example.com/c.png');
+  assert.notEqual(state.present.nodes.find(n=>n.id==='link-one').data.contentAssetId,assetId);
+  assert.equal(state.present.nodes.find(n=>n.id==='link-two').data.image.src,'https://example.com/b.png');
+});

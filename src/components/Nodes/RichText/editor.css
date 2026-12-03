@@ -1,6 +1,6 @@
 .rich-text-frame { min-height: 100%; color: #000; background: #fff; font: 13px/1.42 Helvetica, Arial, sans-serif; }
 .rich-text-document { min-height: 100%; box-sizing: border-box; padding: 12px 15px; outline: none; white-space: pre-wrap; overflow-wrap: break-word; }
-.rich-text-frame:not(.is-editing) .rich-text-document { pointer-events: none; cursor: move; border-top: 1px solid #ccc; }
+.rich-text-frame:not(.is-editing) .rich-text-document { user-select: none; cursor: default; }
 .rich-text-document p, .rich-text-document h1, .rich-text-document h2, .rich-text-document h3,
 .rich-text-document h4, .rich-text-document h5, .rich-text-document h6 { margin: 0; }
 .rich-text-document h1 { font-size: 2em; }

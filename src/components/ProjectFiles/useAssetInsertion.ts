@@ -1,3 +1,4 @@
+import { setEnteredGroup } from "@/state/Settings/settingsSlice";
 import { useCallback } from "react";
 import { useDispatch, useStore } from "react-redux";
 import { useReactFlow } from "@xyflow/react";
@@ -24,7 +25,7 @@ export default function useAssetInsertion() {
     const node = center({ ...base, width: Math.max(10, width * scale), height: Math.max(10, height * scale), data: { ...base.data,
       label: asset.name, ...(asset.kind === "image" ? { image: { src: "", assetId: asset.id, size: "contain" } } : { video: { src: "", assetId: asset.id } }) } });
     if (point) { const position = screenToFlowPosition(point, { snapToGrid: false }); node.position = { x: position.x - node.width / 2, y: position.y - node.height / 2 }; }
-    dispatch(createNode(node));
+    dispatch(setEnteredGroup(null));dispatch(createNode(node));
   }, [projectFiles, store, center, screenToFlowPosition, dispatch]);
   const importAndPlace = async (files: File[], point?: { x: number; y: number }) => {
     const assets = await projectFiles.importAssets(files);
@@ -32,7 +33,7 @@ export default function useAssetInsertion() {
   };
   const placeLink = (kind: "image" | "video") => {
     const nodes = selectNodes(store.getState());
-    dispatch(createNode(center(kind === "image" ? imageFactory(nodes) : videoFactory(nodes))));
+    dispatch(setEnteredGroup(null));dispatch(createNode(center(kind === "image" ? imageFactory(nodes) : videoFactory(nodes))));
   };
   return { place, importAndPlace, placeLink };
 }

@@ -1,3 +1,4 @@
+import { scopePath } from "@/utils/groupScope";
 import { useState, MouseEvent, useMemo, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { selectNodes, updateNodeOrder } from "@/state/Chart/chartSlice";
@@ -5,7 +6,7 @@ import NodeLayer from "@/components/Layout/Panels/Layers/Nodes/NodeLayer";
 import InsertionList from "@/components/DragAndDrop/InsertionList";
 import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
-import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
+import { selectKeyboardKeys, selectEnteredGroup } from "@/state/Settings/settingsSlice";
 import { ChartNode } from "@/types/chart/nodes";
 import { getChildrenByParent, getTopLevelNodes, placeLayer } from "@/utils/layerOrder";
 import type { LayerPlacement } from "@/utils/layerInsertion";
@@ -17,9 +18,11 @@ const LayersPanel = () => {
   const dispatch = useDispatch();
   const nodes = useSelector(selectNodes);
   const localNodes = nodes;
+  const enteredGroup=useSelector(selectEnteredGroup);
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
     () => new Set()
   );
+  const visibleExpandedGroupIds=useMemo(()=>new Set([...expandedGroupIds,...scopePath(nodes,enteredGroup).map(n=>n.id)]),[expandedGroupIds,nodes,enteredGroup]);
   const expandGroup = useCallback((id: string) => {
     setExpandedGroupIds(current => new Set(current).add(id));
   }, []);
@@ -43,10 +46,10 @@ const LayersPanel = () => {
   const visibleLayerItems = useMemo(() => {
     const walk=(items:ChartNode[],depth:number):{id:string;parentId?:string;node:ChartNode;depth:number;isGroup:boolean}[] => items.flatMap(node=>[
       {id:node.id,parentId:node.parentId,node,depth,isGroup:isGroupNode(node)},
-      ...(isGroupNode(node)&&expandedGroupIds.has(node.id)?walk((childrenByParent.get(node.id)??[]).slice().reverse(),depth+1):[])
+      ...(isGroupNode(node)&&visibleExpandedGroupIds.has(node.id)?walk((childrenByParent.get(node.id)??[]).slice().reverse(),depth+1):[])
     ]);
     return walk(topLevelLayerNodes,0);
-  },[childrenByParent,expandedGroupIds,topLevelLayerNodes]);
+  },[childrenByParent,visibleExpandedGroupIds,topLevelLayerNodes]);
   const handleDrop = (activeId: string, placement: LayerPlacement) => {
     const updated = placeLayer(localNodes, activeId, placement);
     if (updated === localNodes) return;
@@ -79,7 +82,7 @@ const LayersPanel = () => {
         canDrop={(id,placement)=>placeLayer(localNodes,id,placement)!==localNodes}
         label="Elements"
         items={visibleLayerItems}
-        expandedIds={expandedGroupIds}
+        expandedIds={visibleExpandedGroupIds}
         onExpand={expandGroup}
         onDrop={handleDrop}
         getLabel={({ node }) => node.data.label}
@@ -92,7 +95,7 @@ const LayersPanel = () => {
                   isDragging={isDragging}
                   depth={depth}
                   isGroup={isGroupNode(node)}
-                  isExpanded={expandedGroupIds.has(node.id)}
+                  isExpanded={visibleExpandedGroupIds.has(node.id)}
                   onToggleExpanded={handleToggleExpanded(node.id)}
                 />}
       />

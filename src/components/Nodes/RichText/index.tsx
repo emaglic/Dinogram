@@ -3,13 +3,13 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import BaseNode from "../BaseNode";
 import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
-import { selectNodes, updateNodeDataWithoutHistory } from "@/state/Chart/chartSlice";
+import { selectNodes, selectContentHistory, updateContentAsset, undoContentAsset, redoContentAsset, updateNodeDataWithoutHistory } from "@/state/Chart/chartSlice";
 import type { RootState } from "@/state/store";
 import useProjectFiles from "@/hooks/useProjectFiles";
-import { registerPendingEditor } from "@/storage/pendingEdits";
+import { flushPendingEdits, registerPendingEditor } from "@/storage/pendingEdits";
 import { richTextAssetSource } from "@/storage/richTextAssets";
 import { fileMediaKind } from "@/utils/mediaTarget";
-import { selectIsDragging, setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
+import { selectIsDragging, selectEnteredGroup, setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
 import type { CanvasNodeProps } from "@/types/chart/nodes/props";
 import type factory from "@/base/nodes/richText";
 import { richTextExtensions } from "./editorExtensions";
@@ -25,10 +25,17 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
   const files = useProjectFiles();
   const store = useStore<RootState>();
   const isDragging = useSelector(selectIsDragging);
+  const projectId=useSelector((state:RootState)=>state.project.id);
   const [isEditing, setIsEditing] = useState(false);
-  // Canvas selection can update after DOM focus (or remain elsewhere while typing).
-  // Only locking disables the focused document's controls; blur handles focus loss.
-  if (isEditing && data.locked) setIsEditing(false);
+  const enteredGroup = useSelector(selectEnteredGroup);
+  const nodes = useSelector(selectNodes);
+  const currentNode = nodes.find(node=>node.id===id);
+  const eligible = selected && !data.locked && !!data.visible && (currentNode?.parentId ?? null) === enteredGroup;
+  const contentAssetId=currentNode?.data.contentAssetId;
+  const contentHistory=useSelector(selectContentHistory);
+  const frame = useRef<HTMLDivElement>(null);
+  // Edit ownership is transient and belongs to one selected, accessible document.
+  if (isEditing && !eligible) setIsEditing(false);
   const pendingHtml = useRef<string | null>(null);
   const lastInput = useRef(data.content || "");
   const saveTimer = useRef<number | null>(null);
@@ -41,11 +48,13 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
     const content = pendingHtml.current;
     pendingHtml.current = null;
     lastInput.current = content;
-    dispatch(updateNodeDataWithoutHistory({ id, data: { content } }));
-  }, [dispatch, id]);
+    if(store.getState().project.id!==projectId)return;
+    if(contentAssetId)dispatch(updateContentAsset({id:contentAssetId,content}));
+    else dispatch(updateNodeDataWithoutHistory({ id, data: { content } }));
+  }, [dispatch, id, contentAssetId, store, projectId]);
 
   const editor = useEditor({
-    extensions: richTextExtensions, content: data.content || "", editable: !data.locked, immediatelyRender: false,
+    extensions: richTextExtensions, content: data.content || "", editable: false, immediatelyRender: false,
     editorProps: { attributes: { class: "rich-text-document", "aria-label": "Rich text content" } },
     onUpdate: ({ editor: current, transaction }) => {
       if (!transaction.docChanged) return;
@@ -60,22 +69,63 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
     flush(); setIsEditing(false); dispatch(setActiveKeyboardScope(null));
   }, [dispatch, flush]);
 
-  useEffect(() => { editor?.setEditable(!data.locked, false); }, [editor, data.locked]);
   useEffect(() => {
-    if (!editor || isEditing || pendingHtml.current !== null || data.content === lastInput.current) return;
+    editor?.setEditable(isEditing && eligible, false);
+    if (isEditing && eligible) dispatch(setActiveKeyboardScope("richText"));
+    else {
+      flush();
+      if (editor?.isFocused) { editor.commands.blur(); dispatch(setActiveKeyboardScope(null)); }
+    }
+  }, [editor, isEditing, eligible, flush, dispatch]);
+  const startEditing = useCallback((coords?: {left:number;top:number}) => {
+    if (!eligible || !editor) return;
+    editor.setEditable(true, false); setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
+    const position=coords?editor.view.posAtCoords(coords):null;
+    if(position)editor.commands.setTextSelection(position.pos);
+    editor.commands.focus();
+  }, [eligible,editor,dispatch]);
+  useEffect(()=>{
+    const element=frame.current;if(!element)return;
+    const start=()=>startEditing();element.addEventListener("dinogram-edit",start);
+    return ()=>element.removeEventListener("dinogram-edit",start);
+  },[startEditing]);
+  useEffect(()=>{
+    if(!isEditing)return;
+    const outside=(event:PointerEvent)=>{
+      const target=event.target;
+      if(!(target instanceof Element)||frame.current?.contains(target)||target.closest(`[data-rich-text-owner="${id}"],.application-menu-paper,[role="menubar"]`))return;
+      stopEditing();
+    };
+    document.addEventListener("pointerdown",outside,true);
+    return ()=>document.removeEventListener("pointerdown",outside,true);
+  },[isEditing,id,stopEditing]);
+  useEffect(() => {
+    if (!editor || pendingHtml.current !== null || data.content === lastInput.current) return;
+    const {from,to}=editor.state.selection;
     editor.commands.setContent(data.content || "", { emitUpdate: false });
+    editor.commands.setTextSelection({from:Math.min(from,editor.state.doc.content.size),to:Math.min(to,editor.state.doc.content.size)});
     lastInput.current = data.content || "";
   }, [editor, data.content, isEditing]);
   useEffect(() => () => flush(), [flush]);
   useEffect(() => registerPendingEditor(flush), [flush]);
+  const assetUndo=useCallback((redo=false)=>{
+    if(!contentAssetId)return;
+    flushPendingEdits();dispatch(redo?redoContentAsset(contentAssetId):undoContentAsset(contentAssetId));
+    editor?.commands.focus();
+  },[contentAssetId,dispatch,editor]);
+  const assetHistory=contentAssetId?{
+    undo:()=>assetUndo(),redo:()=>assetUndo(true),
+    canUndo:()=>pendingHtml.current!==null||!!contentHistory.find(h=>h.id===contentAssetId)?.past.length,
+    canRedo:()=>pendingHtml.current===null&&!!contentHistory.find(h=>h.id===contentAssetId)?.future.length,
+  }:undefined;
   useEffect(() => {
     if (!editor) return;
     return registerEditorHistory(editor.view.dom, {
       release: stopEditing,
-      undo: () => { editor.chain().focus().undo().run(); }, redo: () => { editor.chain().focus().redo().run(); },
-      focus: () => { if (!editor.isDestroyed) editor.commands.focus(); }, canUndo: () => !editor.isDestroyed && editor.isEditable && editor.can().undo(), canRedo: () => !editor.isDestroyed && editor.isEditable && editor.can().redo(),
+      undo: () => { if(contentAssetId)assetUndo();else editor.chain().focus().undo().run(); }, redo: () => { if(contentAssetId)assetUndo(true);else editor.chain().focus().redo().run(); },
+      focus: () => { if (!editor.isDestroyed) editor.commands.focus(); }, canUndo: () => !editor.isDestroyed && editor.isEditable && (contentAssetId?(pendingHtml.current!==null||!!store.getState().chart.contentHistory.find(h=>h.id===contentAssetId)?.past.length):editor.can().undo()), canRedo: () => !editor.isDestroyed && editor.isEditable && (contentAssetId?(pendingHtml.current===null&&!!store.getState().chart.contentHistory.find(h=>h.id===contentAssetId)?.future.length):editor.can().redo()),
     });
-  }, [editor, stopEditing]);
+  }, [editor, stopEditing, contentAssetId, assetUndo, store]);
 
   const insertImages = (picked: File[]) => {
     if (!editor || editor.isDestroyed || !editor.isEditable || files.busy) return;
@@ -102,18 +152,19 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
 
   return (
     <BaseNode id={id} type={type} data={data} label={data.label} selected={selected} minWidth={200} minHeight={200}>
-      <EmbeddedEditorFrame directEditing editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
-        keyboardScope="richText" selected={selected} onStartEditing={() => {}}
+      <EmbeddedEditorFrame editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
+        keyboardScope="richText" selected={eligible} onStartEditing={() => startEditing()}
         sx={{ backgroundColor: "#fff", boxSizing: "border-box", width: "100%", height: "100%", overflowY: "auto", position: "relative" }}>
-        <div className={`rich-text-frame nodrag${!data.locked ? " is-editing" : ""}`}
+        <div ref={frame} data-rich-text-node={id} data-editing={isEditing ? "true" : "false"} title={!isEditing ? "Double-click to edit text" : undefined}
+          className={`rich-text-frame nodrag nopan nowheel${isEditing ? " is-editing" : ""}`}
           onPointerDownCapture={event => {
-            if (data.locked || !(event.target instanceof Element) || !event.target.closest(".rich-text-document")) return;
-            setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
+            if (!isEditing && event.button===0) event.preventDefault();
           }}
-          onFocusCapture={event => {
-            if (data.locked || event.target instanceof Element && event.target.closest(".rich-text-popup")) return;
-            setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
+          onDoubleClick={event => {
+            if(isEditing || !eligible)return;
+            event.preventDefault();event.stopPropagation();startEditing({left:event.clientX,top:event.clientY});
           }}
+          onClick={event=>{if(!isEditing)event.preventDefault();}}
           onBlur={event => {
             const next = event.relatedTarget;
             if (event.currentTarget.contains(next as Node | null)) return;
@@ -124,7 +175,12 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
           onContextMenu={event => { if (isEditing) event.stopPropagation(); }}
           onKeyDownCapture={(event) => {
             if (event.target instanceof Element && event.target.closest(".rich-text-popup")) return;
+            if(contentAssetId&&(event.ctrlKey||event.metaKey)&&!event.altKey&&["z","y"].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();assetUndo(event.key.toLowerCase()==="y"||event.shiftKey);return;}
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stopEditing(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
+          }}
+          onBeforeInputCapture={event=>{
+            const inputType=(event.nativeEvent as InputEvent).inputType;
+            if(contentAssetId&&(inputType==="historyUndo"||inputType==="historyRedo")){event.preventDefault();event.stopPropagation();assetUndo(inputType==="historyRedo");}
           }}
           onPasteCapture={event => {
             const picked = Array.from(event.clipboardData.files);
@@ -141,7 +197,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
             if (position) editor?.commands.setTextSelection(position.pos);
             insertImages(Array.from(event.dataTransfer.files));
           }}>
-          {isEditing && editor ? <Toolbar editor={editor} owner={id} assets={files.assets} busy={!!files.busy} onImages={insertImages} onTableMenu={anchor => documentTools.current?.openTable(anchor)} /> : null}
+          {isEditing && editor ? <Toolbar assetHistory={assetHistory} editor={editor} owner={id} assets={files.assets} busy={!!files.busy} onImages={insertImages} onTableMenu={anchor => documentTools.current?.openTable(anchor)} /> : null}
           {editor ? <DocumentTools ref={documentTools} editor={editor} enabled={isEditing} owner={id}><EditorContent editor={editor} /></DocumentTools> : null}
         </div>
       </EmbeddedEditorFrame>

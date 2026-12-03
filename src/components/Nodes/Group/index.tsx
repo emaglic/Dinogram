@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   onSelectNode,
 } from "@/state/Chart/chartSlice";
-import { selectKeyboardKeys } from "@/state/Settings/settingsSlice";
+import { selectKeyboardKeys, selectEnteredGroup } from "@/state/Settings/settingsSlice";
 
 import type { CanvasNodeProps } from "@/types/chart/nodes/props";
 import type { BaseNodeData } from "@/types/chart/nodes/base";
@@ -15,6 +15,7 @@ const Group = ({ id, data }: CanvasNodeProps<BaseNodeData>) => {
   const theme = useTheme();
   const keyboardKeys = useSelector(selectKeyboardKeys);
   const render=data._render;
+  const entered=useSelector(selectEnteredGroup)===id;
 
   const handleSelectNode = () => {
     dispatch(onSelectNode({ id, keyboardKeys }));
@@ -31,7 +32,8 @@ const Group = ({ id, data }: CanvasNodeProps<BaseNodeData>) => {
         top: 0,
         width: render?.width ?? "100%",
         height: render?.height ?? "100%",
-        border: `2px dashed ${theme.palette.primary.main}`,
+        border: `${entered?3:2}px ${entered?"solid":"dashed"} ${theme.palette.primary.main}`,
+        boxShadow:entered?`0 0 0 2px ${alpha(theme.palette.primary.main,0.18)}`:undefined,
         transformOrigin:"0 0",
         transform:render?`matrix(${render.matrix.join(",")})`:undefined,
         backgroundColor:data.groupBackground?alpha(data.groupBackground.color,data.groupBackground.opacity):"transparent",

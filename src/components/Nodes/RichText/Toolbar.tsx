@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { EditorHistory } from "@/utils/editorHistory";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Divider, ListItemIcon, ListItemText, MenuItem } from "@mui/material";
 import Undo from "@mui/icons-material/Undo";
@@ -28,7 +29,7 @@ import { richTextAssetSource } from "@/storage/richTextAssets";
 import { EditorMenu, EditorPopover } from "./EditorPopup";
 import TablePicker from "./TablePicker";
 
-type Props = { editor: Editor; owner: string; assets: AssetInfo[]; busy: boolean; onImages: (files: File[]) => void; onTableMenu: (anchor: HTMLElement) => void };
+type Props = { assetHistory?:Pick<EditorHistory,"undo"|"redo"|"canUndo"|"canRedo">; editor: Editor; owner: string; assets: AssetInfo[]; busy: boolean; onImages: (files: File[]) => void; onTableMenu: (anchor: HTMLElement) => void };
 type Panel = "insert" | "table" | "more" | "paragraph" | "color" | "highlight" | "assets";
 const fonts = ["Arial", "Georgia", "Times New Roman", "Verdana", "Courier New"];
 const sizes = [10, 12, 14, 16, 18, 20, 24, 32, 48, 64];
@@ -39,7 +40,7 @@ function colorHex(value: unknown, fallback: string) {
   const rgb = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/i.exec(value);
   return rgb ? `#${rgb.slice(1, 4).map(n => Math.min(255, Number(n)).toString(16).padStart(2, "0")).join("")}` : fallback;
 }
-export default function Toolbar({ editor, owner, assets, busy, onImages, onTableMenu }: Props) {
+export default function Toolbar({ assetHistory, editor, owner, assets, busy, onImages, onTableMenu }: Props) {
   const fileInput = useRef<HTMLInputElement>(null), toolbar = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [popup, setPopup] = useState<{ panel: Panel; anchor: HTMLElement } | null>(null);
@@ -93,7 +94,7 @@ export default function Toolbar({ editor, owner, assets, busy, onImages, onTable
   const colorPanel = popup?.panel === "color" || popup?.panel === "highlight";
   const applyColor = (color: string) => run(() => popup?.panel === "highlight" ? editor.chain().focus().setBackgroundColor(color).run() : editor.chain().focus().setColor(color).run());
   return <div className="rich-text-toolbar-shell"><div ref={toolbar} className="rich-text-toolbar nodrag nopan" role="toolbar" aria-label="Text formatting">
-    {visible.history && <><div className="rt-tool-group">{icon("Undo text edit", <Undo />, () => editor.chain().focus().undo().run(), undefined, !state.canUndo)}{icon("Redo text edit", <Redo />, () => editor.chain().focus().redo().run(), undefined, !state.canRedo)}</div><span className="rt-tool-separator" /></>}
+    {visible.history && <><div className="rt-tool-group">{icon("Undo text edit", <Undo />, () => assetHistory?assetHistory.undo():editor.chain().focus().undo().run(), undefined, !(assetHistory?assetHistory.canUndo():state.canUndo))}{icon("Redo text edit", <Redo />, () => assetHistory?assetHistory.redo():editor.chain().focus().redo().run(), undefined, !(assetHistory?assetHistory.canRedo():state.canRedo))}</div><span className="rt-tool-separator" /></>}
     {visible.style && styleSelect}{visible.family && fontSelect}{visible.size && sizeSelect}
     {visible.style && <span className="rt-tool-separator" />}
     {icon("Bold", <FormatBold />, () => editor.chain().focus().toggleBold().run(), state.bold)}
@@ -122,8 +123,8 @@ export default function Toolbar({ editor, owner, assets, busy, onImages, onTable
       ]}
       {popup?.panel === "more" && [
         <li key="font-fields" role="presentation" className="rt-menu-fields" onKeyDown={event => { if (event.key !== "Escape") event.stopPropagation(); }}>{!visible.style && <label>Style{styleSelect}</label>}{!visible.family && <label>Font{fontSelect}</label>}{!visible.size && <label>Size{sizeSelect}</label>}</li>,
-        !visible.history && item("Undo text edit", () => editor.chain().focus().undo().run(), undefined, !state.canUndo, <Undo fontSize="small" />),
-        !visible.history && item("Redo text edit", () => editor.chain().focus().redo().run(), undefined, !state.canRedo, <Redo fontSize="small" />),
+        !visible.history && item("Undo text edit", () => assetHistory?assetHistory.undo():editor.chain().focus().undo().run(), undefined, !(assetHistory?assetHistory.canUndo():state.canUndo), <Undo fontSize="small" />),
+        !visible.history && item("Redo text edit", () => assetHistory?assetHistory.redo():editor.chain().focus().redo().run(), undefined, !(assetHistory?assetHistory.canRedo():state.canRedo), <Redo fontSize="small" />),
         !visible.format && item("Italic", () => editor.chain().focus().toggleItalic().run(), state.italic, false, <FormatItalic fontSize="small" />),
         !visible.format && item("Underline", () => editor.chain().focus().toggleUnderline().run(), state.underline, false, <FormatUnderlined fontSize="small" />),
         !visible.colors && item("Text color", () => { setCustomColor(colorHex(state.style.color, "#000000")); setPopup({ ...popup, panel: "color" }); }, undefined, false, <FormatColorText fontSize="small" />),

@@ -1,8 +1,8 @@
 import { MouseEvent } from "react";
 import { useTheme } from "@mui/material/styles";
 import { Box, Tooltip, Typography } from "@mui/material";
-import { useDispatch } from "react-redux";
-import { onSelectNode, updateNodeData } from "@/state/Chart/chartSlice";
+import { useDispatch, useSelector } from "react-redux";
+import { onSelectNode, selectNodeIds, updateNodeData } from "@/state/Chart/chartSlice";
 import Styles from "./index.style";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
@@ -17,7 +17,7 @@ import ShapeSVG from "@/components/Nodes/Shape/ShapeSVG";
 import { deleteNodes } from "@/state/Chart/chartSlice";
 import constrainText from "@/utils/constrainText";
 import { ChartNode } from "@/types/chart/nodes";
-import { setEnteredGroup, KeyboardKeysType } from "@/state/Settings/settingsSlice";
+import { setEnteredGroup, selectEnteredGroup, KeyboardKeysType } from "@/state/Settings/settingsSlice";
 
 interface Props {
   node: ChartNode;
@@ -42,11 +42,14 @@ const NodeLayer = ({
 }: Props) => {
   const dispatch = useDispatch();
   const theme = useTheme();
+  const enteredGroup=useSelector(selectEnteredGroup);
+  const entered=enteredGroup===node.id;
   const styles = Styles(theme);
 
   const handleSelected = () => {
     dispatch(setEnteredGroup(node.parentId??null));
-    dispatch(onSelectNode({ id: node.id, keyboardKeys }));
+    if(enteredGroup!==(node.parentId??null))dispatch(selectNodeIds([node.id]));
+    else dispatch(onSelectNode({ id: node.id, keyboardKeys }));
   };
 
   const handleUpdateData = (
@@ -82,9 +85,10 @@ const NodeLayer = ({
       <Box
         onClick={handleSelected}
         onContextMenu={onContextMenu}
-        sx={{ ...styles.container(node, depth) }}
+        data-entered-group={entered?"true":undefined}
+        sx={{ ...styles.container(node, depth), ...(entered?{borderLeft:"3px solid",borderColor:"primary.main"}:{}) }}
       >
-        {/* <Checkbox checked={node.selected} onChange={handleClicked} /> */}
+        {entered && <Typography variant="caption" sx={{color:"primary.main",whiteSpace:"nowrap"}}>Inside</Typography>}
         <Box sx={styles.left}>
           {isGroup ? (
             <Box
@@ -123,6 +127,7 @@ const NodeLayer = ({
         </Box>
         <Box sx={styles.right}>
           <Box
+            title="Remove from canvas"
             onClick={handleDelete}
             sx={{
               ...styles.iconContainer,

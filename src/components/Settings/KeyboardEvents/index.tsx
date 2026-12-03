@@ -21,6 +21,7 @@ const editableElementSelector = [
   '[role="menu"]',
   '[role="menubar"]',
   ".application-menu-paper",
+  '[aria-label="Group location"]',
 ].join(",");
 
 const isEditableElementActive = () => {
@@ -51,7 +52,9 @@ const KeyboardEvents = () => {
         if(!event.ctrlKey&&!event.metaKey&&(key==="enter"||key==="escape")){
           if(key==="enter"&&!event.shiftKey&&selected.length===1&&selected[0].type==="group"){
             dispatch(setEnteredGroup(selected[0].id));const child=nodes.find(n=>n.parentId===selected[0].id);dispatch(selectNodeIds(child?[child.id]:[]));
-          }else if(scope){const group=nodes.find(n=>n.id===scope);dispatch(setEnteredGroup(group?.parentId??null));dispatch(selectNodeIds(group?[group.id]:[]));}
+          }else if(key==="enter"&&!event.shiftKey&&selected.length===1&&selected[0].type==="richText"&&!selected[0].data.locked&&(selected[0].parentId??null)===scope){
+            document.querySelector(`[data-rich-text-node="${CSS.escape(selected[0].id)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));
+          }else if(scope&&(key==="escape"||event.shiftKey)){const group=nodes.find(n=>n.id===scope);dispatch(setEnteredGroup(group?.parentId??null));dispatch(selectNodeIds(group?[group.id]:[]));}
           else if(key==="escape")dispatch(selectNodeIds([]));else return;
           event.preventDefault();event.stopPropagation();return;
         }

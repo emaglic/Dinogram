@@ -1,3 +1,4 @@
+import { packContentChart } from "./contentLibrary.ts";
 import { FORMAT_VERSION, MAX_ASSETS, MAX_FILE_BYTES, MAX_PROJECT_BYTES, assertSize, assetKey, type AssetInfo, type ProjectDocument, type StoredAsset, type StoredProject } from "./types.ts";
 
 export const DATABASE_NAME = "dinogram-projects";
@@ -48,7 +49,7 @@ export async function createProject(document: ProjectDocument, assets: StoredAss
   const db = await openDatabase();
   const tx = db.transaction(["projects", "assets"], "readwrite");
   const done = committed(tx);
-  const stored = { ...document, id: document.project.id, version: FORMAT_VERSION, revision: 1 };
+  const stored = { ...document, chart:packContentChart(document.chart), id: document.project.id, version: FORMAT_VERSION, revision: 1 };
   tx.objectStore("projects").add(stored);
   for (const asset of assets) tx.objectStore("assets").add(asset);
   await done;
@@ -68,7 +69,7 @@ export async function saveProject(document: ProjectDocument, revision: number): 
       tx.abort(); return;
     }
     try {
-      store.put({ ...document, project: { ...document.project, lastUpdated: new Date().toISOString() }, id: document.project.id, version: FORMAT_VERSION, revision: revision + 1 });
+      store.put({ ...document, chart:packContentChart(document.chart), project: { ...document.project, lastUpdated: new Date().toISOString() }, id: document.project.id, version: FORMAT_VERSION, revision: revision + 1 });
     } catch (error) {
       failure = error instanceof Error ? error : new Error("Browser storage could not be updated.");
       tx.abort();

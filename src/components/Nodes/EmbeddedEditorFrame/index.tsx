@@ -43,7 +43,8 @@ const EmbeddedEditorFrame = ({
     {selected && !isEditing && !directEditing ? (
       <Tooltip title={editTooltip} arrow placement="left">
         <IconButton
-          className="nodrag"
+          className="nodrag nopan"
+          aria-label={editTooltip}
           size="small"
           onMouseDown={(evt) => {
             evt.preventDefault();

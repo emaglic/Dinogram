@@ -1,3 +1,4 @@
+import { packContentChart, reconcileContent, type ContentAsset } from "./contentLibrary.ts";
 import { validHierarchy } from "../utils/groupHierarchy.ts";
 import type { ChartNode } from "../types/chart/nodes";
 import { strFromU8, strToU8, unzip, zip, type Zippable } from "fflate";
@@ -22,6 +23,22 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
   const { project, chart } = value;
   requireValue(text(project.id) && idPattern.test(project.id) && text(project.name) && text(project.createdDate) && text(project.lastUpdated) && text(project.projectDescription) && ["light", "dark"].includes(String(project.mode)), "Invalid project details.");
   requireValue(Array.isArray(chart.nodes) && chart.nodes.length <= 20000 && Array.isArray(chart.edges) && chart.edges.length <= 50000 && finite(chart.timestamp), "Invalid diagram contents.");
+  const contentIds=new Set<string>();
+  if(chart.contentAssets!==undefined){
+    requireValue(Array.isArray(chart.contentAssets)&&chart.contentAssets.length<=MAX_ASSETS,"Invalid content library.");
+    for(const asset of chart.contentAssets){
+      requireValue(object(asset)&&text(asset.id)&&idPattern.test(asset.id)&&!contentIds.has(asset.id)&&text(asset.name)&&["richText","code","image","video"].includes(String(asset.kind))&&text(asset.content),"Invalid content asset.");
+      contentIds.add(asset.id);
+      requireValue(object(asset.defaults)&&finite(asset.defaults.width)&&asset.defaults.width>0&&finite(asset.defaults.height)&&asset.defaults.height>0&&object(asset.defaults.data),"Invalid asset placement defaults.");
+      if(asset.kind==="code")requireValue(text(asset.language),"Invalid code asset language.");
+      if(asset.kind==="richText")richTextAssetIds(asset.content);
+      if(asset.kind==="image"||asset.kind==="video")requireValue(!asset.content.startsWith("blob:"),"Temporary media links cannot be saved.");
+      const appearance={stroke:{color:"#000",width:0,opacity:100},...asset.defaults.data,type:"node",label:asset.name,iconKey:asset.defaults.data.iconKey??asset.kind,zIndex:0,visible:true,locked:false,rotation:0,
+        ...(asset.kind==="richText"?{content:asset.content}:asset.kind==="code"?{code:{value:asset.content,language:asset.language}}:asset.kind==="image"?{image:{src:asset.content,size:"contain"}}:{video:{src:asset.content}})};
+      validateDocument({project,chart:{nodes:[{id:asset.id,type:asset.kind,selected:false,position:{x:0,y:0},width:asset.defaults.width,height:asset.defaults.height,data:appearance}],edges:[],timestamp:0}});
+    }
+  }
+  const library=new Map((chart.contentAssets as ContentAsset[]|undefined??[]).map(a=>[a.id,a]));
   const ids = new Set<string>();
 
   for (const node of chart.nodes) {
@@ -34,6 +51,7 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
     if(data.contentScale!==undefined)requireValue(object(data.contentScale)&&finite(data.contentScale.x)&&data.contentScale.x>0&&finite(data.contentScale.y)&&data.contentScale.y>0,"Invalid content scale.");
     if(data.groupBackground!==undefined)requireValue(object(data.groupBackground)&&text(data.groupBackground.color)&&/^#[0-9a-f]{6}$/i.test(data.groupBackground.color)&&finite(data.groupBackground.opacity)&&data.groupBackground.opacity>=0&&data.groupBackground.opacity<=1,"Invalid group background.");
     if (node.parentId !== undefined) { requireValue(text(node.parentId) && node.parentId !== node.id, "Invalid group membership."); }
+    if(data.contentAssetId!==undefined){const asset=library.get(String(data.contentAssetId));requireValue(text(data.contentAssetId)&&!!asset&&asset.kind===node.type,"Missing or mismatched content asset.");}
     if (["image", "video", "text", "code", "drawing"].includes(node.type)) requireValue(object(data[node.type]), "Missing element content.");
     if (["shape", "text", "image", "video", "code", "drawing"].includes(node.type)) {
       requireValue(object(data.stroke) && text(data.stroke.color) && finite(data.stroke.width) && finite(data.stroke.opacity), "Invalid element appearance.");
@@ -65,11 +83,12 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
 }
 
 export function referencedAssetIds(document: ProjectDocument) {
-  return document.chart.nodes.flatMap(node => {
+  return [...(document.chart.contentAssets??[]).flatMap(asset=>asset.kind==="richText"?richTextAssetIds(asset.content):[]),...document.chart.nodes.flatMap(node => {
     if (node.type === "richText") return richTextAssetIds(String(node.data.content ?? ""));
+    if(node.data.contentAssetId&&document.chart.contentAssets?.some(asset=>asset.id===node.data.contentAssetId&&(asset.kind==="image"||asset.kind==="video")))return [];
     const data = node.type === "image" ? node.data.image : node.type === "video" ? node.data.video : undefined;
     return object(data) && text(data.assetId) && !data.src ? [data.assetId] : [];
-  });
+  })];
 }
 const digest = async (bytes: Uint8Array<ArrayBuffer>) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), value => value.toString(16).padStart(2, "0")).join("");
 
@@ -90,7 +109,7 @@ export async function exportProjectFile(document: ProjectDocument, assets: Store
   }
   const owned = new Set(index.map(a => a.id));
   requireValue(referencedAssetIds(document).every(id => owned.has(id)), "A referenced file is missing. Export could not be completed.");
-  files["project.json"] = strToU8(JSON.stringify(document));
+  files["project.json"] = strToU8(JSON.stringify({...document,chart:packContentChart(document.chart)}));
   files["manifest.json"] = strToU8(JSON.stringify({ format: "dinogram", version: FORMAT_VERSION, assets: index }));
   assertSize((files["project.json"] as Uint8Array).length, MAX_JSON_BYTES, "Project text exceeds the 20 MB metadata limit.");
   const bytes = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => zip(files, { level: 0 }, (error, data) => error ? reject(error) : resolve(new Uint8Array(data))));
@@ -120,7 +139,7 @@ export async function importProjectFile(file: Blob): Promise<{ document: Project
   });
   const manifest = parseJSON(entries["manifest.json"]);
   const document = parseJSON(entries["project.json"]);
-  requireValue(object(manifest) && manifest.format === "dinogram" && manifest.version === FORMAT_VERSION, "This project format/version is not supported.");
+  requireValue(object(manifest) && manifest.format === "dinogram" && (manifest.version === FORMAT_VERSION || manifest.version === 1), "This project format/version is not supported.");
   requireValue(Array.isArray(manifest.assets) && manifest.assets.length <= MAX_ASSETS, "Invalid file inventory.");
   validateDocument(document);
   const projectId = crypto.randomUUID();
@@ -136,6 +155,7 @@ export async function importProjectFile(file: Blob): Promise<{ document: Project
   }
   requireValue(Object.keys(entries).length === assets.length + 2 && referencedAssetIds(document).every(id => assetIds.has(id)), "Project file references are incomplete.");
   assertSize(assets.reduce((n, a) => n + a.size, 0), MAX_PROJECT_BYTES, "Project files exceed the 250 MB limit.");
+  if(document.chart.contentAssets)document.chart.nodes=reconcileContent(document.chart.nodes,document.chart.contentAssets).nodes;
   document.project = { ...document.project, id: projectId, name: `${document.project.name} (imported)`, createdDate: new Date().toISOString(), lastUpdated: new Date().toISOString() };
   document.chart.nodes = document.chart.nodes.map(node => ({ ...node, selected: false, dragging: false, resizing: false }));
   return { document, assets };

@@ -1,3 +1,5 @@
+import ArrowBack from "@mui/icons-material/ArrowBack";
+import { scopeIds, scopePath, interactiveIds, doubleTap, type Tap } from "@/utils/groupScope";
 import SelectionTransformControls from "./SelectionTransformControls";
 import { projectCanvasNodes, worldMatrices, inverse } from "@/utils/affine";
 import { selectionTarget } from "@/utils/groupHierarchy";
@@ -32,7 +34,7 @@ import {
   setDragLockAxis,
 } from "@/state/Settings/settingsSlice";
 import { selectProject } from "@/state/Project/projectSlice";
-import { Box, useMediaQuery } from "@mui/material";
+import { Box, Breadcrumbs, Button, IconButton, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import useContextMenu from "@/hooks/useContextMenu";
 import ContextMenu from "@/components/Controls/ContextMenu";
 
@@ -43,8 +45,27 @@ function Chart() {
   const dispatch = useDispatch();
   const store = useStore<RootState>();
   const nodes = useSelector(selectNodes);
-  const canvasNodes = useMemo(() => projectCanvasNodes(nodes), [nodes]);
+  const projectedNodes = useMemo(() => projectCanvasNodes(nodes), [nodes]);
   const enteredGroup=useSelector(selectEnteredGroup);
+  const inside=useMemo(()=>scopeIds(nodes,enteredGroup),[nodes,enteredGroup]);
+  const interactive=useMemo(()=>interactiveIds(nodes,enteredGroup),[nodes,enteredGroup]);
+  const path=useMemo(()=>scopePath(nodes,enteredGroup),[nodes,enteredGroup]);
+  const canvasNodes=useMemo(()=>projectedNodes.map(node=>{
+    const outside=!!enteredGroup&&!inside.has(node.id),frame=node.id===enteredGroup,active=interactive.has(node.id);
+    return {...node,selectable:active,draggable:active,connectable:active,focusable:active,domAttributes:{...node.domAttributes,inert:!active&&!frame},
+      style:{...node.style,opacity:outside?0.3:1,...(!active&&!frame?{pointerEvents:"none" as const}:{})}};
+  }),[projectedNodes,enteredGroup,inside,interactive]);
+  useEffect(()=>{
+    const selected=nodes.filter(n=>n.selected),allowed=selected.filter(n=>interactive.has(n.id));
+    if(allowed.length!==selected.length)dispatch(selectNodeIds(allowed.map(n=>n.id)));
+  },[nodes,interactive,dispatch]);
+  const lastTap=useRef<Tap|null>(null),touchStart=useRef<{x:number;y:number}|null>(null),ignoreDoubleUntil=useRef(0);
+  const navigateScope=(id:string|null)=>{flushPendingEdits();if(document.activeElement instanceof HTMLElement)document.activeElement.blur();dispatch(setActiveKeyboardScope(null));dispatch(setEnteredGroup(id));dispatch(selectNodeIds([]));};
+  const enterGroup=(id:string,raw:string)=>{
+    navigateScope(id);
+    const child=raw!==id?selectionTarget(nodes,raw,id):nodes.find(n=>n.parentId===id)?.id;
+    dispatch(selectNodeIds(child?[child]:[]));
+  };
   useEffect(()=>{if(enteredGroup&&!nodes.some(n=>n.id===enteredGroup&&n.type==="group"))dispatch(setEnteredGroup(null));},[enteredGroup,nodes,dispatch]);
   // Fit existing diagrams on open, without queuing a zoom jump for an empty
   // diagram's first insertion after the user has already panned or zoomed.
@@ -86,6 +107,7 @@ function Chart() {
 
   // For light / dark mode
   const mode = useSelector(selectProject).mode;
+  const compactScope = useMediaQuery("(max-width:600px)");
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
   const colorMode = mode ? mode : prefersDarkMode.toString() ? "dark" : "light";
   const dragLockAxis = useSelector(selectDragLockAxis);
@@ -157,29 +179,37 @@ function Chart() {
 
   return (
     <>
-      <CanvasFileInput><Box sx={{ height: "100%" }}
+      <CanvasFileInput><Box sx={{ height: "100%", position:"relative" }}
         onMouseDownCapture={event=>{
           if(event.button!==0||!(event.target instanceof Element))return;
           const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");
           if(!raw)return;
-          const target=selectionTarget(nodes,raw,enteredGroup);
-          if(target===raw)return;
-          event.preventDefault();event.stopPropagation();
-          const ids=event.shiftKey||event.ctrlKey||event.metaKey?nodes.filter(n=>n.selected).map(n=>n.id):[];
-          dispatch(selectNodeIds([...new Set([...ids,target])]));
-          const element=event.currentTarget.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target)}"]`);
-          element?.dispatchEvent(new window.MouseEvent("mousedown",{bubbles:true,cancelable:true,view:window,button:0,buttons:1,clientX:event.clientX,clientY:event.clientY,shiftKey:event.shiftKey,ctrlKey:event.ctrlKey,metaKey:event.metaKey}));
+          if(raw===enteredGroup){event.preventDefault();event.stopPropagation();dispatch(selectNodeIds([]));return;}
+
         }}
         onDoubleClickCapture={event=>{
+          if(Date.now()<ignoreDoubleUntil.current){event.preventDefault();event.stopPropagation();return;}
           if(!(event.target instanceof Element))return;
-          const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");if(!raw)return;
+          const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");if(!raw||raw===enteredGroup)return;
           const target=selectionTarget(nodes,raw,enteredGroup),group=nodes.find(n=>n.id===target&&n.type==="group");
           if(!group)return;
-          event.preventDefault();event.stopPropagation();dispatch(setEnteredGroup(group.id));
-          const child=raw!==group.id?selectionTarget(nodes,raw,group.id):nodes.find(n=>n.parentId===group.id)?.id;
-          dispatch(selectNodeIds(child?[child]:[]));
+          event.preventDefault();event.stopPropagation();enterGroup(group.id,raw);
+        }}
+        onPointerCancelCapture={()=>{touchStart.current=null;lastTap.current=null;}}
+        onPointerUpCapture={event=>{
+          if(event.pointerType!=="touch"||!(event.target instanceof Element)||event.target.closest('[data-editing="true"]'))return;
+          const start=touchStart.current;touchStart.current=null;
+          if(!start||Math.hypot(event.clientX-start.x,event.clientY-start.y)>8){lastTap.current=null;return;}
+          const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");if(!raw||raw===enteredGroup||!inside.has(raw))return;
+          const target=selectionTarget(nodes,raw,enteredGroup),tap={id:target,scope:enteredGroup,time:Date.now(),x:event.clientX,y:event.clientY};
+          if(!doubleTap(lastTap.current,tap)){lastTap.current=tap;dispatch(selectNodeIds([target]));return;}
+          lastTap.current=null;ignoreDoubleUntil.current=Date.now()+500;
+          const node=nodes.find(n=>n.id===target);
+          if(node?.type==="group"){event.preventDefault();event.stopPropagation();enterGroup(target,raw);}
+          else if(node?.type==="richText"&&!node.data.locked){event.preventDefault();event.stopPropagation();document.querySelector(`[data-rich-text-node="${CSS.escape(target)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));}
         }}
         onPointerDownCapture={event => {
+          if(event.pointerType==="touch")touchStart.current={x:event.clientX,y:event.clientY};
           if(event.button===0&&event.target instanceof Element){
             const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");
             if(raw&&selectionTarget(nodes,raw,enteredGroup)!==raw)event.preventDefault();
@@ -196,9 +226,17 @@ function Chart() {
           handleContextMenuOpen(evt, nodes.find(node => node.id === target));
         }}
       >
+        {enteredGroup && <Box component="nav" aria-label="Group location" sx={{position:"absolute",top:8,left:48,maxWidth:"calc(100% - 96px)",zIndex:11000,display:"flex",alignItems:"center",gap:0.5,px:0.5,bgcolor:"background.paper",border:"1px solid",borderColor:"divider",borderRadius:1,boxShadow:1}}
+          onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();navigateScope(path[path.length-1]?.parentId??null);}}}>
+          <Tooltip title="Leave one group level"><IconButton size="small" aria-label="Exit group" onClick={()=>navigateScope(path[path.length-1]?.parentId??null)}><ArrowBack fontSize="small" /></IconButton></Tooltip>
+          <Breadcrumbs maxItems={compactScope?2:4} itemsBeforeCollapse={1} itemsAfterCollapse={compactScope?1:2} aria-label="Group path" sx={{minWidth:0,overflowX:"auto",scrollbarWidth:"thin","& ol":{flexWrap:"nowrap",width:"max-content"},"& .MuiBreadcrumbs-li":{minWidth:0}}}>
+            <Button size="small" onClick={()=>navigateScope(null)}>Canvas</Button>
+            {path.map((group,index)=>index===path.length-1?<Typography key={group.id} aria-current="location" title={group.data.label} sx={{fontSize:13,maxWidth:compactScope?90:160,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",px:0.5}}>{group.data.label}</Typography>:<Button key={group.id} size="small" title={group.data.label} onClick={()=>navigateScope(group.id)} sx={{maxWidth:compactScope?90:160,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",display:"block"}}>{group.data.label}</Button>)}
+          </Breadcrumbs>
+        </Box>}
         <ReactFlow
           nodes={canvasNodes}
-          edges={edges}
+          edges={enteredGroup?edges.map(edge=>({...edge,selectable:inside.has(edge.source)&&inside.has(edge.target),style:{opacity:inside.has(edge.source)&&inside.has(edge.target)?1:0.25,pointerEvents:inside.has(edge.source)&&inside.has(edge.target)?"auto":"none"}})):edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           colorMode={colorMode}
@@ -210,7 +248,7 @@ function Chart() {
           selectionMode={SelectionMode.Partial}
           // Monaco's native edit context is a div, which canvas input detection misses.
           panActivationKeyCode={activeKeyboardScope ? null : "Space"}
-          onPaneClick={() => {clearActiveEditorScope();dispatch(setEnteredGroup(null));}}
+          onPaneClick={() => {clearActiveEditorScope();if(enteredGroup)navigateScope(nodes.find(n=>n.id===enteredGroup)?.parentId??null);}}
           onNodesChange={(changes) => {
             const worlds=worldMatrices(nodes);
             const mapped=changes.flatMap<NodeChange<ChartNode>>(change=>{

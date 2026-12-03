@@ -1,3 +1,5 @@
+import { flushPendingEdits } from "@/storage/pendingEdits";
+import { reconcileContent, assetBody, type ContentAsset, type ContentHistory } from "@/storage/contentLibrary";
 import { canGroup, reparentNode, treeOrder } from "@/utils/groupHierarchy";
 import { identity, multiply, translate, withMatrix, worldMatrices, selectionRoots } from "@/utils/affine";
 import {
@@ -20,6 +22,7 @@ import {
 } from "@/state/Chart/utils";
 
 export interface ChartState {
+  contentAssets?: ContentAsset[];
   nodes: ChartNode[];
   edges: ChartEdge[];
   timestamp: number;
@@ -57,6 +60,8 @@ type ChartHistoryEntry =
     };
 
 interface ChartHistoryState {
+  contentAssets: ContentAsset[];
+  contentHistory: ContentHistory[];
   present: ChartState;
   history: ChartHistoryEntry[];
   future: ChartHistoryEntry[];
@@ -67,6 +72,7 @@ interface ChartHistoryState {
 }
 
 const initialState: ChartHistoryState = {
+  contentAssets: [], contentHistory: [],
   present: { ...getNewChart(), timestamp: Date.now() },
   history: [],
   future: [],
@@ -528,6 +534,26 @@ const chartSlice = createSlice({
   name: "chart",
   initialState,
   reducers: {
+    updateContentAsset:(state,action:PayloadAction<{id:string;content:string;language?:string}>)=>{
+      const asset=state.contentAssets.find(a=>a.id===action.payload.id);if(!asset)return;
+      const body={content:action.payload.content,...(asset.kind==="code"?{language:action.payload.language??asset.language}: {})};
+      if(asset.content===body.content&&asset.language===body.language)return;
+      let history=state.contentHistory.find(h=>h.id===asset.id);
+      if(!history){history={id:asset.id,past:[],future:[],lastEdit:0};state.contentHistory.push(history);}
+      if(history.future.length||Date.now()-history.lastEdit>=750)history.past.push(assetBody(asset));
+      history.past=history.past.slice(-100);history.future=[];history.lastEdit=Date.now();
+      Object.assign(asset,body);state.present.timestamp=Date.now();
+    },
+    undoContentAsset: (state,action:PayloadAction<string>)=>{
+      const asset=state.contentAssets.find(a=>a.id===action.payload),history=state.contentHistory.find(h=>h.id===action.payload);
+      const body=history?.past.pop();if(!asset||!history||!body)return;
+      history.future.push(assetBody(asset));history.lastEdit=0;Object.assign(asset,body);
+    },
+    redoContentAsset: (state,action:PayloadAction<string>)=>{
+      const asset=state.contentAssets.find(a=>a.id===action.payload),history=state.contentHistory.find(h=>h.id===action.payload);
+      const body=history?.future.pop();if(!asset||!history||!body)return;
+      history.past.push(assetBody(asset));history.lastEdit=0;Object.assign(asset,body);
+    },
     // Node Reducers
     // ===============================================
     onNodesChange: (state, action: import("@reduxjs/toolkit").PayloadAction<[import("@xyflow/react").NodeChange<ChartNode>[], "x" | "y" | null]>) => {
@@ -839,7 +865,7 @@ const chartSlice = createSlice({
         pushHistoryEntry(state,edges.length!==state.present.edges.length?{type:"snapshot",before:state.present,after:nextPresent,timestamp}:{type:"nodes-deleted",nodes:deletedNodes,timestamp},nextPresent);
 
       },
-      prepare: (payload?: ChartNode[]) => ({ payload }),
+      prepare: (payload?: ChartNode[]) => { flushPendingEdits(); return {payload}; },
     },
     updateNodeData: (state, action) => {
       const previousNode = state.present.nodes.find(
@@ -1172,7 +1198,9 @@ const chartSlice = createSlice({
     // ===============================================
     loadChart: (state, action: PayloadAction<ChartState>) => {
       // Opening a document is a session boundary, never an undoable edit.
-      state.present = { ...action.payload, timestamp: Date.now() };
+      state.present = { nodes:action.payload.nodes, edges:action.payload.edges, timestamp:Date.now() };
+      state.contentAssets = action.payload.contentAssets ?? [];
+      state.contentHistory = [];
       state.history = [];
       state.future = [];
       state.activeNodeGesture = false;
@@ -1223,6 +1251,7 @@ const chartSlice = createSlice({
 });
 
 export const {
+  updateContentAsset, undoContentAsset, redoContentAsset,
   onNodesChange,
   onSelectNode,
   selectNodeIds,
@@ -1262,8 +1291,11 @@ export const {
 
 export const selectChart = createSelector(
   (state: RootState) => state.chart,
-  (chart) => chart.present
+  (chart) => ({...chart.present,contentAssets:chart.contentAssets})
 );
+
+export const selectContentAssets = (state:RootState)=>state.chart.contentAssets;
+export const selectContentHistory = (state:RootState)=>state.chart.contentHistory;
 
 export const selectNodes = createSelector(selectChart, (chart) => chart.nodes);
 
@@ -1305,7 +1337,36 @@ const reducer: typeof chartSlice.reducer = (state, action) => {
     const nodes = fitGroupBounds(input.present.nodes);
     if (nodes !== input.present.nodes) input = { ...input, present: { ...input.present, nodes } };
   }
-  const next = chartSlice.reducer(input, action);
+  let next = chartSlice.reducer(input, action);
+  if(next!==state){
+    const editTypes:string[]=[updateNode.type,updateNodes.type,updateNodeData.type,updateNodeDataWithoutHistory.type];
+    const synced=reconcileContent(next.present.nodes,next.contentAssets,state?.present.nodes??[],editTypes.includes(action.type));
+    let contentHistory=next.contentHistory;
+    for(const edit of synced.edits){
+      const old=contentHistory.find(h=>h.id===edit.after.id),now=Date.now();
+      const coalesce=old&&old.future.length===0&&now-old.lastEdit<750;
+      const past=coalesce?old.past:[...(old?.past??[]),assetBody(edit.before)].slice(-100);
+      const item={id:edit.after.id,past,future:[],lastEdit:now};
+      contentHistory=[...contentHistory.filter(h=>h.id!==item.id),item];
+    }
+    if(state&&synced.edits.length&&next.history!==state.history){
+      const layout=(node:ChartNode)=>{const data={...node.data};delete data.content;delete data.code;
+        if(data.contentAssetId&&(node.type==="image"||node.type==="video")){const media={...(data[node.type] as Record<string,unknown>)};delete media.src;data[node.type]=media;}
+        return {...node,data};};
+      if(isEqual(state.present.nodes.map(layout),next.present.nodes.map(layout)))next={...next,history:state.history,future:state.future};
+    }
+    if(synced.nodes!==next.present.nodes){
+      const last=next.history[next.history.length-1],previousLast=state?.history[state.history.length-1];
+      if(last&&last!==previousLast&&action.type!==undo.type&&action.type!==redo.type){
+        const byId=new Map(synced.nodes.map(n=>[n.id,n]));let normalized=last;
+        if(last.type==="nodes-added")normalized={...last,nodes:last.nodes.map(n=>byId.get(n.id)??n)};
+        if(last.type==="nodes-updated")normalized={...last,updates:last.updates.map(update=>({...update,after:byId.get(update.after.id)??update.after}))};
+        if(last.type==="snapshot")normalized={...last,after:{...last.after,nodes:last.after.nodes.map(n=>byId.get(n.id)??n)}};
+        if(normalized!==last)next={...next,history:[...next.history.slice(0,-1),normalized]};
+      }
+    }
+    if(synced.nodes!==next.present.nodes||synced.assets!==next.contentAssets||contentHistory!==next.contentHistory)next={...next,contentAssets:synced.assets,contentHistory,present:{...next.present,nodes:synced.nodes}};
+  }
   if (next.activeNodeGesture || next.present.nodes === state?.present.nodes) return next;
   const nodes = fitGroupBounds(next.present.nodes);
   if (nodes === next.present.nodes) return next;
