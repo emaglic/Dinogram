@@ -64,7 +64,7 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
           }} sx={!data.baseNodeComponent?.showHeader ? { height: 16, overflow: "hidden", cursor: "grab", flexShrink: 0, "& > div": { minHeight: 16, height: 16 }, "& svg": { fontSize: 16 } } : { cursor: "grab" }}>
           <NodeHeader label={data.baseNodeComponent?.showHeader ? label : ""} />
         </Box> : null}
-        <Box sx={{ overflow: "hidden", display: "flex", width: "100%", height: "100%" }}>{children}</Box>
+        <Box sx={{ overflow: "hidden", display: "flex", width: "100%", height: "100%", minHeight: 0, flex: "1 1 0" }}>{children}</Box>
       </Box>
       {sides.flatMap((side) => {
         const anchor = connectionPoint(width, height, 0, side);

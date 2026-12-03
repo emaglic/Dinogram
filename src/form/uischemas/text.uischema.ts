@@ -19,21 +19,8 @@ export default {
         multiline: true,
       },
     },
-    {
-      type: "HorizontalLayout",
-      elements: [
-        {
-          type: "Control",
-          label: "Size",
-          scope: "#/properties/data/properties/text/properties/size",
-        },
-        {
-          type: "Control",
-          scope: "#/properties/data/properties/text/properties/align",
-          label: "Align",
-        },
-      ],
-    },
+    {type:"Control",label:"Size",scope:"#/properties/data/properties/text/properties/size"},
+    {type:"Control",label:"Align",scope:"#/properties/data/properties/text/properties/align"},
     {
       type: "VerticalLayout",
       elements: [

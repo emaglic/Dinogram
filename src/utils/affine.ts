@@ -1,3 +1,4 @@
+import { measureText } from "./textSizing.ts";
 import type { ChartNode } from "@/types/chart/nodes";
 
 export type Matrix = [number, number, number, number, number, number];
@@ -55,7 +56,8 @@ export function selectionRoots(nodes:ChartNode[]) {
     return true;
   });
 }
-export function transformSelection(nodes:ChartNode[],transform:Matrix,resize=false) {
+export function transformSelection(nodes:ChartNode[],transform:Matrix,resize=false,scaleContents=false) {
+  if (resize && !scaleContents) return resizeLayout(nodes, transform);
   const worlds=worldMatrices(nodes),ids=new Set(selectionRoots(nodes).map(n=>n.id));
   return nodes.map(n=>ids.has(n.id)?withMatrix(n,multiply(inverse(n.parentId?worlds.get(n.parentId)!:identity),multiply(transform,worlds.get(n.id)!)),resize):n);
 }
@@ -71,4 +73,40 @@ export function projectCanvasNodes(nodes:ChartNode[]):ChartNode[] {
       ...(n.type==="richText"||n.type==="code"?{dragHandle:".editor-drag-handle"}:{})};
     canvasCache.set(n,{key,node:projected});return projected;
   });
+}
+
+
+/** Resize bounds recursively; content is laid out by each node renderer. */
+export function resizeLayout(nodes: ChartNode[], transform: Matrix) {
+  const worlds = worldMatrices(nodes), roots = new Set(selectionRoots(nodes).map(n => n.id));
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const affected = (n: ChartNode): boolean => roots.has(n.id) || !!(n.parentId && byId.has(n.parentId) && affected(byId.get(n.parentId)!));
+  const nextWorlds = new Map<string, Matrix>();
+  const result = new Map<string, ChartNode>();
+  const visit = (n: ChartNode): ChartNode => {
+    if (result.has(n.id)) return result.get(n.id)!;
+    if (n.parentId && byId.has(n.parentId)) visit(byId.get(n.parentId)!);
+    const old = worlds.get(n.id)!;
+    if (!affected(n)) { nextWorlds.set(n.id, old); result.set(n.id, n); return n; }
+    const target = multiply(transform, old);
+    const oldX = Math.hypot(old[0], old[1]), oldY = Math.hypot(old[2], old[3]);
+    const sx = Math.hypot(target[0], target[1]) / oldX;
+    const sy = Math.hypot(target[2], target[3]) / oldY;
+    // Keep the element's orientation; nonuniform group resizing must not shear text.
+    const world: Matrix = [old[0], old[1], old[2], old[3], target[4], target[5]];
+    const parent = n.parentId ? nextWorlds.get(n.parentId)! : identity;
+    const updated = withMatrix({...n, width:n.width*sx, height:n.height*sy}, multiply(inverse(parent), world));
+    if (n.type === "text") {
+      const text = n.data.text as {size:string; fontSize?:number; preset?:string};
+      const stroke = n.data.stroke as {width?:number} | undefined;
+      const border = 2*(stroke?.width ?? 0), scale = n.data.contentScale ?? {x:1,y:1};
+      const fitted = measureText(n.id, updated.width/scale.x-border, updated.height/scale.y-border, text.fontSize);
+      if (fitted && Math.abs(fitted.fontSize-(text.fontSize ?? fitted.preferredFontSize)) > 0.05) {
+        updated.data = {...updated.data, text:{...text, size:"custom", preset:text.size === "custom" ? text.preset : text.size, fontSize:fitted.fontSize}};
+      }
+    }
+    nextWorlds.set(n.id, world); result.set(n.id, updated); return updated;
+  };
+  nodes.forEach(visit);
+  return nodes.map(n => result.get(n.id)!);
 }

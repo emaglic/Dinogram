@@ -33,11 +33,11 @@ export default function SelectionTransformControls(){
             const inv=inverse(g.frame),a=point(inv,g.start.x,g.start.y),b=point(inv,current.x,current.y);
             const right=g.corner===1||g.corner===2,bottom=g.corner>=2;
             let sx=Math.max(0.02,1+(b.x-a.x)*(right?1:-1)/g.w),sy=Math.max(0.02,1+(b.y-a.y)*(bottom?1:-1)/g.h);
-            if(proportional!==e.shiftKey){const scale=Math.abs(sx-1)>Math.abs(sy-1)?sx:sy;sx=sy=scale;}
+            if(mode === "scale" || proportional!==e.shiftKey){const scale=Math.abs(sx-1)>Math.abs(sy-1)?sx:sy;sx=sy=scale;}
             const ax=right?0:g.w,ay=bottom?0:g.h;
             transform=multiply(g.frame,multiply([sx,0,0,sy,ax*(1-sx),ay*(1-sy)],inv));
           }
-          dispatch(previewSelectionTransform(transformSelection(g.before,transform,!g.rotate)));
+          dispatch(previewSelectionTransform(transformSelection(g.before,transform,!g.rotate,mode === "scale")));
     };
     const finish=(e:globalThis.PointerEvent)=>{
       const g=gesture.current;if(!g)return;
@@ -52,7 +52,7 @@ export default function SelectionTransformControls(){
     const blur=()=>{if(gesture.current){dispatch(cancelSelectionTransform(gesture.current.before));gesture.current=null;dispatch(setActiveKeyboardScope(null));}};
     window.addEventListener("keydown",cancel,true);window.addEventListener("blur",blur);
     return()=>{window.removeEventListener("pointermove",move,true);window.removeEventListener("pointerup",finish,true);window.removeEventListener("pointercancel",pointerCancel,true);window.removeEventListener("click",click,true);window.removeEventListener("keydown",cancel,true);window.removeEventListener("blur",blur);blur();};
-  },[dispatch,flow,proportional]);
+  },[dispatch,flow,proportional,mode]);
   if(!roots.length||edges.length||roots.some(n=>n.data.locked||!n.data.visible)||(scope&&scope!=="transform"))return null;
   const corners=[[0,0],[w,0],[w,h],[0,h]];
   const center=point(frame,w/2,h/2);
@@ -81,10 +81,10 @@ export default function SelectionTransformControls(){
             transform=multiply(translate(center.x,center.y),multiply(rotate(angle),translate(-center.x,-center.y)));
           }else{
             let sx=1+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0)/w,sy=1+(e.key==="ArrowUp"?-1:e.key==="ArrowDown"?1:0)/h;
-            if(proportional!==e.shiftKey){const scale=sx!==1?sx:sy;sx=sy=scale;}
+            if(mode === "scale" || proportional!==e.shiftKey){const scale=sx!==1?sx:sy;sx=sy=scale;}
             transform=multiply(frame,multiply([Math.max(0.02,sx),0,0,Math.max(0.02,sy),0,0],inverse(frame)));
           }
-          dispatch(beginNodeGesture());dispatch(previewSelectionTransform(transformSelection(before,transform,mode!=="rotate")));dispatch(commitNodeGesture(before));
+          dispatch(beginNodeGesture());dispatch(previewSelectionTransform(transformSelection(before,transform,mode!=="rotate",mode === "scale")));dispatch(commitNodeGesture(before));
         }}
       />;
     })}

@@ -78,7 +78,7 @@ export function reorderLayers(
   if(!active)return nodes;
   if(membershipParentId!==undefined){
     if((active.parentId??null)===membershipParentId)return nodes;
-    const first=membershipParentId?nodes.filter(n=>n.parentId===membershipParentId).at(-1)?.id??null:null;
+    const first=membershipParentId?nodes.filter(n=>n.parentId===membershipParentId).slice(-1)[0]?.id??null:null;
     return placeLayer(nodes,activeId,{parentId:membershipParentId,beforeId:first});
   }
   if(!over||activeId===overId)return nodes;

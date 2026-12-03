@@ -9,7 +9,7 @@ interface KeyboardKeys {
 }
 
 export type KeyboardScope = "richText" | "code" | "drawing" | "form" | "transform" | null;
-export type ToolMode = "select" | "rotate";
+export type ToolMode = "select" | "rotate" | "scale";
 
 interface Clipboard {
   nodes: ChartNode[];

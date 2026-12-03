@@ -33,6 +33,7 @@ export default {
                 { value: "button", label: "button" },
                 { value: "caption", label: "caption" },
                 { value: "overline", label: "overline" },
+                { value: "custom", label: "Custom" },
               ],
             },
             color: {

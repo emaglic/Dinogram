@@ -1,3 +1,5 @@
+import TextSizeControl from "@/components/Form/TextSizeControl";
+import { rankWith, scopeEndsWith } from "@jsonforms/core";
 import ColorPickerControl from "@/components/Form/ColorPickerControl";
 import CustomSelectControl from "@/components/Form/CustomSelectControl";
 import CustomTextFieldControl from "@/components/Form/CustomTextFieldControl";
@@ -10,6 +12,7 @@ import {
 
 export const renderers = [
   ...materialRenderers,
+  {renderer:TextSizeControl, tester:rankWith(20,scopeEndsWith("/text/properties/size"))},
   { renderer: HeaderRenderer, tester: headerTester },
   { renderer: ColorPickerControl, tester: colorPickerControlTester },
   { renderer: CustomTextFieldControl, tester: CustomTextFieldTester },
