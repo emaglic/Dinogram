@@ -9,7 +9,7 @@ import {
 import type { RootState } from "@/state/store";
 import type { ChartNode } from "@/types/chart/nodes";
 import { setActiveKeyboardScope } from "@/state/Settings/settingsSlice";
-import { normalizeRotation, resizeCursor, resizeRotatedBounds, rotationDelta, snapRotation, type Corner } from "@/utils/rotation";
+import { normalizeRotation, rotationCursor, resizeCursor, resizeRotatedBounds, rotationDelta, snapRotation, type Corner } from "@/utils/rotation";
 
 interface Props {
   node: ChartNode;
@@ -169,7 +169,7 @@ export default function TransformControls({ node, kind, rootRef, minWidth, minHe
             transform: "translate(-50%, -50%)", width: (kind === "rotate" ? 28 : 24) / zoom, height: (kind === "rotate" ? 28 : 24) / zoom,
             borderRadius: kind === "rotate" ? "50%" : 2 / zoom, border: `${2 / zoom}px solid ${theme.palette.primary.main}`,
             background: theme.palette.background.paper, color: theme.palette.text.primary,
-            pointerEvents: "auto", touchAction: "none", cursor: kind === "rotate" ? "grab" : resizeCursor(rotation, corner), padding: 0,
+            pointerEvents: "auto", touchAction: "none", cursor: kind === "rotate" ? rotationCursor : resizeCursor(rotation, corner), padding: 0,
             fontSize: 18 / zoom, lineHeight: 1,
           }}>
           {kind === "rotate" ? "↻" : null}

@@ -12,6 +12,7 @@ import { ChartEdge } from "@/types/chart/edges";
 import { RootState } from "@/state/store";
 import { addEdge, applyNodeChanges, applyEdgeChanges } from "@xyflow/react";
 import getNewChart from "@/base/chart";
+import { isNodeLocked } from "@/utils/groupScope";
 import { isEqual } from "lodash";
 import getBaseEdge from "@/base/edges/baseEdge";
 import { v4 as uuidv4 } from "uuid";
@@ -566,7 +567,11 @@ const chartSlice = createSlice({
     // Node Reducers
     // ===============================================
     onNodesChange: (state, action: import("@reduxjs/toolkit").PayloadAction<[import("@xyflow/react").NodeChange<ChartNode>[], "x" | "y" | null]>) => {
-      const [payload, dragLockAxis] = action.payload;
+      const [incoming, dragLockAxis] = action.payload;
+      const payload = incoming.filter(change => !('id' in change) ||
+        !isNodeLocked(state.present.nodes, change.id) ||
+        (change.type === 'select' && !change.selected) || change.type === 'dimensions');
+      if (!payload.length) return;
 
       let currentNodes = state.present.nodes;
 
@@ -615,6 +620,7 @@ const chartSlice = createSlice({
     },
     onSelectNode: (state, action) => {
       const { id, keyboardKeys } = action.payload;
+      if(isNodeLocked(state.present.nodes,id))return;
       const updatedNodes = state.present.nodes.map(
         (node) => ({
           ...node,
@@ -640,7 +646,7 @@ const chartSlice = createSlice({
       state.present.timestamp = Date.now();
     },
     selectNodeIds: (state, action: PayloadAction<string[]>) => {
-      const ids=new Set(action.payload);
+      const ids=new Set(action.payload.filter(id=>!isNodeLocked(state.present.nodes,id)));
       state.present.nodes=state.present.nodes.map(n=>n.selected===ids.has(n.id)?n:{...n,selected:ids.has(n.id)});
       state.present.edges=state.present.edges.map(e=>e.selected?{...e,selected:false}:e);
     },
@@ -896,6 +902,7 @@ const chartSlice = createSlice({
         } else if (cascadedChildIds.has(node.id)) {
           after = { ...node, data: { ...node.data, ...cascadeData } };
         }
+        if (after.data.locked && after.selected) after={...after,selected:false};
         if (after === node || isEqual(node, after)) return node;
         updates.push({ before: node, after });
         return after;

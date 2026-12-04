@@ -8,16 +8,20 @@ interface AutoTabsProps {
   tabs: { label: string; icon?: React.ElementType; component: React.ReactNode }[];
   iconOnly?: boolean;
   defaultTab?: number;
+  value?: number;
+  onChange?: (value: number) => void;
 }
 
-const AutoTabs = ({ tabs, iconOnly, defaultTab, ariaLabel = "Sidebar tabs" }: AutoTabsProps) => {
+const AutoTabs = ({ tabs, iconOnly, defaultTab, value, onChange, ariaLabel = "Sidebar tabs" }: AutoTabsProps) => {
   const id=useId();
   const theme = useTheme();
   const styles = Styles(theme);
-  const [tabSelected, setTabSelected] = useState(defaultTab || 0);
+  const [localSelected, setTabSelected] = useState(defaultTab || 0);
+  const tabSelected = value ?? Math.min(localSelected, Math.max(0, tabs.length - 1));
 
   const handleChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabSelected(newValue);
+    onChange?.(newValue);
   };
 
   return (

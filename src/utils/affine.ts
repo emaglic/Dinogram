@@ -70,7 +70,7 @@ export function projectCanvasNodes(nodes:ChartNode[]):ChartNode[] {
     if(cached?.key===key)return cached.node;
     const projected={...n,parentId:undefined,position:{x:b.x,y:b.y},width:b.width,height:b.height,measured:{width:b.width,height:b.height},zIndex,
       data:{...n.data,_render:{matrix:[m[0],m[1],m[2],m[3],m[4]-b.x,m[5]-b.y] as Matrix,width:n.width,height:n.height}},
-      ...(n.type==="richText"||n.type==="code"?{dragHandle:".editor-drag-handle"}:{})};
+      ...(n.type==="richText"||n.type==="code"||n.type==="web"||n.type==="video"||n.type==="drawing"?{dragHandle:".editor-drag-handle"}:{})};
     canvasCache.set(n,{key,node:projected});return projected;
   });
 }

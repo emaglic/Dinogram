@@ -4,7 +4,7 @@ import {
   OutlinedInput,
   Typography
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
 import shapeMap from "@/map/shape-map";
 import useDebounce from "@/hooks/useDebounce";
 
@@ -58,6 +58,7 @@ const CustomTextField = ({
   type,
   options,
 }: CustomTextFieldProps) => {
+  const fieldId = useId();
   const [inputValue, setInputValue] = useState(value);
   const debounceValue = useDebounce(inputValue);
   const startAdornment = getInputAdornment(options?.startAdornment, "start");
@@ -91,11 +92,12 @@ const CustomTextField = ({
       onFocus={() => setIsFocused(true)}
       onBlur={() => setIsFocused(false)}
     >
-      <InputLabel htmlFor="custom-text-field" sx={{ fontSize: "0.875rem" }}>
+      <InputLabel htmlFor={fieldId} sx={{ fontSize: "0.875rem" }}>
         {label}
       </InputLabel>
       <OutlinedInput
-        id="custom-text-field"
+        id={fieldId}
+        inputProps={{'aria-label':label || options?.startAdornment?.value}}
         multiline={options?.multiline || false}
         maxRows={8}
         minRows={2}

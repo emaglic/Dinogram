@@ -8,7 +8,7 @@ interface KeyboardKeys {
   [key: string]: KeyboardKeyValue;
 }
 
-export type KeyboardScope = "richText" | "code" | "drawing" | "form" | "transform" | null;
+export type KeyboardScope = "richText" | "code" | "web" | "video" | "drawing" | "form" | "transform" | null;
 export type ToolMode = "select" | "rotate" | "scale";
 
 interface Clipboard {

@@ -55,7 +55,7 @@ const KeyboardEvents = () => {
         if(!event.ctrlKey&&!event.metaKey&&(key==="enter"||key==="escape")){
           if(key==="enter"&&!event.shiftKey&&selected.length===1&&selected[0].type==="group"){
             dispatch(setEnteredGroup(selected[0].id));const child=nodes.find(n=>n.parentId===selected[0].id);dispatch(selectNodeIds(child?[child.id]:[]));
-          }else if(key==="enter"&&!event.shiftKey&&selected.length===1&&["richText","code"].includes(selected[0].type)&&!selected[0].data.locked&&(selected[0].parentId??null)===scope){
+          }else if(key==="enter"&&!event.shiftKey&&selected.length===1&&["richText","code","web","video","drawing"].includes(selected[0].type)&&!selected[0].data.locked&&(selected[0].parentId??null)===scope){
             document.querySelector(`[data-editor-node="${CSS.escape(selected[0].id)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));
           }else if(scope&&(key==="escape"||event.shiftKey)){const group=nodes.find(n=>n.id===scope);dispatch(setEnteredGroup(group?.parentId??null));dispatch(selectNodeIds(group?[group.id]:[]));}
           else if(key==="escape")dispatch(selectNodeIds([]));else return;

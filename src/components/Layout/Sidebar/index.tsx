@@ -1,4 +1,7 @@
-import { Box, IconButton, Tooltip } from "@mui/material";
+import { useState } from "react";
+import { Box, Button, IconButton, Tooltip } from "@mui/material";
+import useSidebarWorkspace from "@/hooks/useSidebarWorkspace";
+import SidebarTabsMenu from "./SidebarTabsMenu";
 import { useSelector } from "react-redux";
 import { selectProject } from "@/state/Project/projectSlice";
 import AssetsSidebar from "@/components/ProjectFiles/AssetsSidebar";
@@ -39,39 +42,46 @@ const ExpandButton = ({ side, expanded }: Pick<Props, "side" | "expanded">) => {
   }
 };
 
-const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
+const Sidebar = ({ expanded, setExpanded, side }: Props) => {
   const projectId=useSelector(selectProject).id;
   const theme = useTheme();
   const styles = Styles(theme);
+  const workspace = useSidebarWorkspace();
+  const layout = workspace.layout[side];
+  const [tabAnchor, setTabAnchor] = useState<HTMLElement | null>(null);
 
   const tabs = [
     {
+      id: "layers" as const,
       label: "Layers",
       component: <LayersPanel />,
       icon: LayersIcon,
     },
     {
-      label: "Layer Props",
+      id: "properties" as const,
+      label: "Properties",
       component: <LayerSettings />,
       icon: BorderColorIcon,
     },
     {
-      label: "Settings",
+      id: "settings" as const,
+      label: "Project settings",
       component: <Settings />,
       icon: SettingsIcon,
     },
   ];
 
-  if(side === "left")tabs.push({label:"Assets",component:<AssetsSidebar key={projectId} />,icon:PermMediaOutlined});
+  const allTabs = [...tabs, {id: "assets" as const, label:"Assets",component:<AssetsSidebar key={projectId} side={side} />,icon:PermMediaOutlined}];
+  const visibleTabs = layout.tabs.flatMap(id => allTabs.filter(tab => tab.id === id));
 
   return (
     <Box
       sx={styles.container(side, expanded)}
       data-sidebar={side}
     >
-      <Tooltip title={`${expanded ? "Collapse" : "Expand"} ${side === "left" ? "Layers" : "Properties"} sidebar`}>
+      <Tooltip title={`${expanded ? "Collapse" : "Expand"} ${side} sidebar`}>
       <IconButton
-        aria-label={`${expanded ? "Collapse" : "Expand"} ${side === "left" ? "Layers" : "Properties"} sidebar`}
+        aria-label={`${expanded ? "Collapse" : "Expand"} ${side} sidebar`}
         aria-expanded={expanded} aria-controls={`${side}-sidebar-content`}
         sx={styles.expandButton(side)}
         onClick={() => {
@@ -81,8 +91,15 @@ const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
         <ExpandButton side={side} expanded={expanded} />
       </IconButton></Tooltip>
       <Box id={`${side}-sidebar-content`} inert={!expanded} sx={{ width: "100%", height: "100%", overflow: "hidden", display:expanded?"block":"none" }}>
-      <AutoTabs iconOnly={true} tabs={tabs} defaultTab={defaultTab} ariaLabel={`${side} sidebar tabs`} />
+      {visibleTabs.length ? <AutoTabs iconOnly={true} tabs={visibleTabs}
+        value={Math.max(0, layout.tabs.indexOf(layout.active!))}
+        onChange={index => workspace.setActive(side, layout.tabs[index])} ariaLabel={`${side} sidebar tabs`} />
+        : <Box sx={{p:2}}><Button aria-haspopup="menu" aria-expanded={!!tabAnchor} onClick={event => setTabAnchor(event.currentTarget)}>Choose tabs</Button></Box>}
       </Box>
+      <SidebarTabsMenu side={side} anchor={tabAnchor} closeOnToggle onClose={() => {
+        const trigger=tabAnchor;setTabAnchor(null);
+        requestAnimationFrame(()=>{if(trigger?.isConnected)trigger.focus();else document.querySelector<HTMLElement>(`[data-sidebar="${side}"] [role="tab"][aria-selected="true"]`)?.focus();});
+      }} />
     </Box>
   );
 };

@@ -11,10 +11,10 @@ interface ListItem {
   isGroup?: boolean;
 }
 
-function StationaryRow({ id, children, register, pending }: {
-  id: string; children: ReactNode; register: (element: HTMLDivElement | null) => void; pending: boolean;
+function StationaryRow({ id, children, register, pending, disabled }: {
+  id: string; children: ReactNode; register: (element: HTMLDivElement | null) => void; pending: boolean; disabled?: boolean;
 }) {
-  const { setNodeRef, attributes, listeners, isDragging } = useSortable({ id });
+  const { setNodeRef, attributes, listeners, isDragging } = useSortable({ id, disabled: {draggable: disabled ?? false} });
   return <Box ref={setNodeRef} {...attributes} {...listeners}
     data-layer-row={id} sx={{ position: "relative", opacity: isDragging ? 0.4 : 1, touchAction: "none" }}>
     <Box ref={register} data-hover-expand={pending || undefined}
@@ -27,8 +27,9 @@ function StationaryRow({ id, children, register, pending }: {
 const stationaryRows = () => null;
 
 /** Shared stationary destinations and exact insertion feedback for both sidebar lists. */
-export default function InsertionList<T extends ListItem>({ items, expandedIds, onExpand, onDrop, renderItem, getLabel, label, canDrop }: {
+export default function InsertionList<T extends ListItem>({ items, expandedIds, onExpand, onDrop, renderItem, getLabel, label, canDrop, canDrag }: {
   items: T[];
+  canDrag?: (id: string) => boolean;
   canDrop?: (id:string,placement:LayerPlacement)=>boolean;
   expandedIds?: Set<string>;
   onExpand?: (id: string) => void;
@@ -156,7 +157,7 @@ export default function InsertionList<T extends ListItem>({ items, expandedIds, 
       <SortableContext items={items} strategy={stationaryRows}>
         <Box ref={contentRef} sx={{ position: "relative", minHeight: "100%", pb: 1, boxSizing: "border-box" }}>
           {items.map((item, index) => <Fragment key={item.id}>
-            <StationaryRow id={item.id} register={register(item.id)} pending={projection.hoverGroupId === item.id}>
+            <StationaryRow disabled={canDrag ? !canDrag(item.id) : false} id={item.id} register={register(item.id)} pending={projection.hoverGroupId === item.id}>
               {renderItem(item, activeId !== null)}
             </StationaryRow>
             {item.isGroup && expandedIds?.has(item.id) && items[index + 1]?.parentId !== item.id &&

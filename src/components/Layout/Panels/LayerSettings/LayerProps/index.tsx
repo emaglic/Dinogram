@@ -6,8 +6,6 @@ import Styles from "./index.style";
 import schemaGenerator from "@/form/SchemaGenerator";
 import { selectIsDragging } from "@/state/Settings/settingsSlice";
 import { renderers, materialCells } from "@/form/renderers";
-import MediaProperties from "@/components/ProjectFiles/MediaProperties";
-import type { ChartNode } from "@/types/chart/nodes";
 
 const ElementProperties = ({ selectedChartElements }: { selectedChartElements: (import("@/types/chart/nodes").ChartNode | import("@/types/chart/edges").ChartEdge)[] }) => {
   const styles = Styles();
@@ -41,7 +39,6 @@ const ElementProperties = ({ selectedChartElements }: { selectedChartElements: (
 
   return (
     <Box sx={styles.container}>
-      {element.data.type === "node" && <MediaProperties node={element as ChartNode} />}
       <JsonForms
         schema={schema}
         uischema={uischema}

@@ -1,4 +1,4 @@
-import { scopePath } from "@/utils/groupScope";
+import { scopePath, isNodeLocked } from "@/utils/groupScope";
 import { useState, MouseEvent, useMemo, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { selectNodes, updateNodeOrder } from "@/state/Chart/chartSlice";
@@ -51,6 +51,7 @@ const LayersPanel = () => {
     return walk(topLevelLayerNodes,0);
   },[childrenByParent,visibleExpandedGroupIds,topLevelLayerNodes]);
   const handleDrop = (activeId: string, placement: LayerPlacement) => {
+    if(isNodeLocked(nodes,activeId)||(placement.parentId&&isNodeLocked(nodes,placement.parentId)))return;
     const updated = placeLayer(localNodes, activeId, placement);
     if (updated === localNodes) return;
     dispatch(updateNodeOrder(updated));
@@ -79,7 +80,8 @@ const LayersPanel = () => {
         payload={contextMenuPayload}
       />
       <InsertionList
-        canDrop={(id,placement)=>placeLayer(localNodes,id,placement)!==localNodes}
+        canDrag={id=>!isNodeLocked(nodes,id)}
+        canDrop={(id,placement)=>!isNodeLocked(nodes,id)&&(!placement.parentId||!isNodeLocked(nodes,placement.parentId))&&placeLayer(localNodes,id,placement)!==localNodes}
         label="Elements"
         items={visibleLayerItems}
         expandedIds={visibleExpandedGroupIds}

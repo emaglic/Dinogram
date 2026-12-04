@@ -15,5 +15,18 @@ export function doubleTap(previous:Tap|null,current:Tap){return !!previous&&prev
 
 /** Only immediate children of the entered scope are interactive as objects. */
 export function interactiveIds(nodes:ChartNode[],scope:string|null){
-  return new Set(nodes.filter(n=>n.id!==scope&&(n.parentId??null)===scope).map(n=>n.id));
+  return new Set(nodes.filter(n=>n.id!==scope&&(n.parentId??null)===scope&&!isNodeLocked(nodes,n.id)).map(n=>n.id));
+}
+
+/** A group's lock also makes every descendant inert, including imported trees. */
+export function isNodeLocked(nodes: ChartNode[], id: string): boolean {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const seen = new Set<string>();
+  let node = byId.get(id);
+  while (node && !seen.has(node.id)) {
+    if (node.data?.locked) return true;
+    seen.add(node.id);
+    node = node.parentId ? byId.get(node.parentId) : undefined;
+  }
+  return false;
 }

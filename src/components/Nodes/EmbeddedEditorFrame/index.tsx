@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Box, IconButton, Tooltip } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
+import CloseIcon from "@mui/icons-material/Close";
 import { SxProps, Theme } from "@mui/material/styles";
 import { KeyboardScope } from "@/state/Settings/settingsSlice";
 
@@ -13,6 +14,10 @@ interface EmbeddedEditorFrameProps {
   keyboardScope: Exclude<KeyboardScope, null>;
   selected: boolean;
   onStartEditing: (coords?: {left:number;top:number}) => void;
+  onStopEditing?: () => void;
+  stopTooltip?: string;
+  inactiveTooltip?: string;
+  startIcon?: React.ReactNode;
   sx?: SxProps<Theme>;
 }
 
@@ -25,6 +30,10 @@ const EmbeddedEditorFrame = ({
   keyboardScope,
   selected,
   onStartEditing,
+  onStopEditing,
+  stopTooltip = "Stop editing",
+  inactiveTooltip = "Double-click to edit",
+  startIcon,
   sx,
 }: EmbeddedEditorFrameProps) => {
   const frame = useRef<HTMLDivElement>(null);
@@ -40,7 +49,7 @@ const EmbeddedEditorFrame = ({
     data-editor-node={editorId}
     data-editing={isEditing ? "true" : "false"}
     className={`${isEditing && !isDragging ? "nodrag" : "editor-drag-handle"} nopan nowheel`}
-    title={!isEditing ? "Double-click to edit" : undefined}
+    title={!isEditing ? inactiveTooltip : undefined}
     onDoubleClick={event => {
       if (isEditing || !selected) return;
       event.preventDefault(); event.stopPropagation();
@@ -59,11 +68,11 @@ const EmbeddedEditorFrame = ({
     ]}
   >
     <div inert={!isEditing} style={{width:"100%",height:"100%",pointerEvents:isEditing ? "auto" : "none"}}>{children}</div>
-    {selected && !isEditing ? (
-      <Tooltip title={editTooltip} arrow placement="left">
+    {selected && (!isEditing || onStopEditing) ? (
+      <Tooltip title={isEditing ? stopTooltip : editTooltip} arrow placement="left">
         <IconButton
           className="nodrag nopan"
-          aria-label={editTooltip}
+          aria-label={isEditing ? stopTooltip : editTooltip}
           size="small"
           onMouseDown={(evt) => {
             evt.preventDefault();
@@ -72,7 +81,7 @@ const EmbeddedEditorFrame = ({
           onClick={(evt) => {
             evt.preventDefault();
             evt.stopPropagation();
-            onStartEditing();
+            if (isEditing) onStopEditing?.(); else onStartEditing();
           }}
           sx={{
             position: "absolute",
@@ -89,7 +98,7 @@ const EmbeddedEditorFrame = ({
             },
           }}
         >
-          <EditIcon fontSize="small" />
+          {isEditing ? <CloseIcon fontSize="small" /> : startIcon ?? <EditIcon fontSize="small" />}
         </IconButton>
       </Tooltip>
     ) : null}

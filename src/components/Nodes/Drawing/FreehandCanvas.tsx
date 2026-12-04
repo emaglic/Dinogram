@@ -2,7 +2,8 @@ import {
   Box, OutlinedInput,
   Slider, Tooltip
 } from "@mui/material";
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
+import { registerPendingEditor } from "@/storage/pendingEdits";
 import DragHandleIcon from "@mui/icons-material/DragHandle";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./FreehandCanvas.style";
@@ -27,7 +28,9 @@ const FreehandCanvas = ({
   const isDragging = useSelector(selectIsDragging);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
-  const [drawing, setDrawing] = useState(false);
+  const drawing = useRef(false), pointerId = useRef<number | null>(null);
+  const renderedImage = useRef<string | null | undefined>(undefined), renderedBackground = useRef<string | undefined>(undefined);
+  const ready = useRef(false);
   const [color, setColor] = useState("#000000");
   const [thickness, setThickness] = useState(4);
   const [mode, setMode] = useState("draw");
@@ -35,6 +38,12 @@ const FreehandCanvas = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // A stroke was already painted locally; do not erase/reload it on its own save.
+    if (ctxRef.current && renderedImage.current === imageBase64 && renderedBackground.current === backgroundColor) return;
+    renderedImage.current = imageBase64;
+    renderedBackground.current = backgroundColor;
+    ready.current = false;
+    let disposed = false;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -58,12 +67,18 @@ const FreehandCanvas = ({
       const img = new Image();
       img.src = imageBase64;
       img.onload = () => {
+        if (disposed) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ready.current = true;
       };
+      img.onerror = () => { if (!disposed) ready.current = true; };
+    } else {
+      ready.current = true;
     }
+    return () => { disposed = true; };
   }, [imageBase64, backgroundColor]);
 
-  const getMouseCoordinates = (event: React.MouseEvent<HTMLCanvasElement>) => {
+  const getMouseCoordinates = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
@@ -76,9 +91,12 @@ const FreehandCanvas = ({
     };
   };
 
-  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!selected || !ctxRef.current) return;
-    setDrawing(true);
+  const startDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!selected || !ctxRef.current || !ready.current || e.button !== 0 || drawing.current) return;
+    e.preventDefault(); e.stopPropagation();
+    pointerId.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drawing.current = true;
     const { x, y } = getMouseCoordinates(e);
 
     ctxRef.current.beginPath();
@@ -93,28 +111,34 @@ const FreehandCanvas = ({
     }
   };
 
-  const draw = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!drawing || !ctxRef.current) return;
+  const draw = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current || !ctxRef.current || e.pointerId !== pointerId.current) return;
+    e.preventDefault(); e.stopPropagation();
     const { x, y } = getMouseCoordinates(e);
 
     ctxRef.current.lineTo(x, y);
     ctxRef.current.stroke();
   };
 
-  const stopDrawing = () => {
-    setDrawing(false);
-    if (!ctxRef.current || !canvasRef.current) return;
+  const stopDrawing = useCallback(() => {
+    if (!drawing.current || !ctxRef.current || !canvasRef.current) return;
+    drawing.current = false;
     ctxRef.current.closePath();
 
     // ✅ Return updated Base64 PNG with transparency support
     const canvas = canvasRef.current;
     const updatedBase64 = canvas.toDataURL("image/png");
+    renderedImage.current = updatedBase64;
     onChange(updatedBase64);
-  };
+    const captured = pointerId.current; pointerId.current = null;
+    if (captured !== null && canvas.hasPointerCapture(captured)) canvas.releasePointerCapture(captured);
+  }, [onChange]);
+  useEffect(() => registerPendingEditor(stopDrawing), [stopDrawing]);
+  useEffect(() => { if (!selected) stopDrawing(); }, [selected, stopDrawing]);
 
   const clearCanvas = () => {
     const canvas = canvasRef.current;
-    if (!canvas || !ctxRef.current) return;
+    if (!selected || !canvas || !ctxRef.current) return;
     ctxRef.current.clearRect(0, 0, canvas.width, canvas.height);
 
     // ✅ Apply background if NOT transparent
@@ -124,7 +148,9 @@ const FreehandCanvas = ({
     }
 
     // ✅ Return empty Base64 PNG (transparent if applicable)
-    onChange(canvas.toDataURL("image/png"));
+    const image = canvas.toDataURL("image/png");
+    renderedImage.current = image;
+    onChange(image);
   };
 
   return (
@@ -218,7 +244,7 @@ const FreehandCanvas = ({
             >
               <Tooltip title="Brush Size" placement="top" arrow>
                 <Slider
-                  aria-label="Volume"
+                  aria-label="Brush size"
                   color="secondary"
                   min={1}
                   max={50}
@@ -258,13 +284,15 @@ const FreehandCanvas = ({
           width: "100%",
           height: "100%",
           cursor: selected ? (mode === "erase" ? "cell" : "crosshair") : "grab",
+          touchAction: selected ? "none" : undefined,
           background:
             backgroundColor === "transparent" ? "none" : backgroundColor, // ✅ Set correct background
         }}
-        onMouseDown={startDrawing}
-        onMouseMove={draw}
-        onMouseUp={stopDrawing}
-        onMouseOut={stopDrawing}
+        onPointerDown={startDrawing}
+        onPointerMove={draw}
+        onPointerUp={stopDrawing}
+        onPointerCancel={stopDrawing}
+        onLostPointerCapture={stopDrawing}
       />
     </Box>
   );

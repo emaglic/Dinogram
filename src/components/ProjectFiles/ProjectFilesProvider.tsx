@@ -49,9 +49,11 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
     requestAnimationFrame(() => {
       if (focusedAsset?.origin === "assets" && !place) {
         document.querySelector<HTMLElement>(`[data-content-asset="${CSS.escape(focusedAsset.id)}"] button`)?.focus();
-      } else if (focusedAsset?.origin === "sidebar" && !place) {
-        const row=document.querySelector<HTMLElement>(`[data-sidebar-asset="content:${CSS.escape(focusedAsset.id)}"] button`);
-        (row ?? document.querySelector<HTMLElement>('[data-assets-sidebar] input'))?.focus({preventScroll:true});
+      } else if (focusedAsset?.origin.startsWith("sidebar") && !place) {
+        const side = focusedAsset.origin === 'sidebar-right' ? 'right' : 'left';
+        const sidebar = document.querySelector(`[data-sidebar="${side}"]`);
+        const row=sidebar?.querySelector<HTMLElement>(`[data-sidebar-asset="content:${CSS.escape(focusedAsset.id)}"] button`);
+        (row ?? sidebar?.querySelector<HTMLElement>('[data-assets-sidebar] input'))?.focus({preventScroll:true});
       } else if (returnFocus.current?.isConnected && returnFocus.current.closest(".react-flow")) returnFocus.current.focus();
       else {
         const node = store.getState().chart.present.nodes.find(node => focusedAsset?.nodeId ? node.id === focusedAsset.nodeId : node.data.contentAssetId === focusedAsset?.id);

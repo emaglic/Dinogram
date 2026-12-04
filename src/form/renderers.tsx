@@ -1,5 +1,6 @@
 import TextSizeControl from "@/components/Form/TextSizeControl";
-import { rankWith, scopeEndsWith } from "@jsonforms/core";
+import { rankWith, scopeEndsWith, or } from "@jsonforms/core";
+import MediaSourceControl from '@/components/Form/MediaSourceControl';
 import ColorPickerControl from "@/components/Form/ColorPickerControl";
 import CustomSelectControl from "@/components/Form/CustomSelectControl";
 import CustomTextFieldControl from "@/components/Form/CustomTextFieldControl";
@@ -12,6 +13,7 @@ import {
 
 export const renderers = [
   ...materialRenderers,
+  {renderer:MediaSourceControl, tester:rankWith(20,or(scopeEndsWith('/image/properties/src'),scopeEndsWith('/video/properties/src')))},
   {renderer:TextSizeControl, tester:rankWith(20,scopeEndsWith("/text/properties/size"))},
   { renderer: HeaderRenderer, tester: headerTester },
   { renderer: ColorPickerControl, tester: colorPickerControlTester },

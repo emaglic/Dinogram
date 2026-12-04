@@ -11,6 +11,8 @@ const Styles = (theme: Theme) => ({
     width: "100%",
     backgroundColor: alpha(theme.palette.primary.main, 1),
     padding: "0.5rem",
+    paddingRight: "48px",
+    zIndex: 1,
     position: "absolute",
     boxSizing: "border-box",
   },

@@ -1,3 +1,4 @@
+import { rotationCursor } from "@/utils/rotation";
 import { useEffect, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { ViewportPortal, useReactFlow, useViewport } from "@xyflow/react";
@@ -64,7 +65,7 @@ export default function SelectionTransformControls(){
       const p=point(frame,x,y);
       return <button key={corner} type="button" aria-label={`${mode==="rotate"?"Rotate":"Resize"} selection ${["top left","top right","bottom right","bottom left"][corner]}`}
         title={mode==="rotate"?"Drag to rotate · Shift snaps to 15°":"Drag to resize · Shift switches proportions"}
-        style={{position:"absolute",left:p.x,top:p.y,width:12/zoom,height:12/zoom,padding:0,border:`${1/zoom}px solid #7cb342`,background:"#fff",borderRadius:mode==="rotate"?"50%":0,transform:"translate(-50%,-50%)",cursor:mode==="rotate"?"grab":corner%2?"nesw-resize":"nwse-resize",pointerEvents:"auto",touchAction:"none"}}
+        style={{position:"absolute",left:p.x,top:p.y,width:12/zoom,height:12/zoom,padding:0,border:`${1/zoom}px solid #7cb342`,background:"#fff",borderRadius:mode==="rotate"?"50%":0,transform:"translate(-50%,-50%)",cursor:mode==="rotate"?rotationCursor:corner%2?"nesw-resize":"nwse-resize",pointerEvents:"auto",touchAction:"none"}}
         onPointerDown={e=>{
           if(e.button!==0)return;e.preventDefault();e.stopPropagation();flushPendingEdits();
           if(document.activeElement instanceof HTMLElement)document.activeElement.blur();

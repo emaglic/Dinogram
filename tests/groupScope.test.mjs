@@ -27,3 +27,12 @@ test('closed groups expose only their group object until entered, one level at a
   assert.deepEqual([...interactiveIds(nodes,'a')],['b','peer']);
   assert.deepEqual([...interactiveIds(nodes,'b')],['text']);
 });
+
+test('locks exclude direct nodes and inherited descendants from all interaction scopes',()=>{
+  const tree=nodes.map(n=>({...n,data:{locked:n.id==='a'}}));
+  assert.deepEqual([...interactiveIds(tree,null)],['outside']);
+  assert.deepEqual([...interactiveIds(tree,'a')],[]);
+  assert.deepEqual([...interactiveIds(tree,'b')],[]);
+  tree[0].data.locked=false;
+  assert.deepEqual([...interactiveIds(tree,'a')],['b','peer']);
+});

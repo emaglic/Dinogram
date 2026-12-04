@@ -43,11 +43,14 @@ const TopControls = () => {
 
   return (
     <Box sx={styles.container} aria-label="Canvas actions">
+      <Box sx={styles.primary} role="group" aria-label="Main canvas tools">
       <Box sx={styles.section} data-toolbar-group="history" role="group" aria-label="Canvas history">
         <Undo />
         <Redo />
       </Box>
       <Box sx={styles.section} data-toolbar-group="tools"><TransformTools /></Box>
+      </Box>
+      <Box sx={styles.contextual} role="group" aria-label="Selection actions">
       {nodes.length>0 && <Box sx={styles.section} data-toolbar-group="resize" role="group" aria-label="Resize options">
         <Tooltip title={`${proportional?"Proportional":"Free"} resize · Shift temporarily switches mode`}>
           <IconButton size="small" aria-label="Maintain proportions" aria-pressed={proportional} onClick={()=>{
@@ -92,6 +95,7 @@ const TopControls = () => {
           <UngroupSelected />
         </Box>
       )}
+      </Box>
     </Box>
   );
 };

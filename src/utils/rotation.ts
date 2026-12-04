@@ -47,3 +47,6 @@ export const resizeRotatedBounds = (
     position: { x: start.position.x + (start.width - width) / 2 + centerShift.x, y: start.position.y + (start.height - height) / 2 + centerShift.y },
   };
 };
+
+// CSS has no native rotation cursor. Outline the arrow for light and dark canvases.
+export const rotationCursor = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 32 32"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M25 13a10 10 0 1 0-1 10M25 6v7h-7" stroke="white" stroke-width="5"/><path d="M25 13a10 10 0 1 0-1 10M25 6v7h-7" stroke="black" stroke-width="2.5"/></g></svg>')}") 12 12, crosshair`;

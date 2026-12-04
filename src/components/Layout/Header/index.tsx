@@ -16,11 +16,16 @@ import logo from "@/assets/logo.svg?react";
 import { useTheme } from "@mui/material/styles";
 import { focusedEditorHistory, type EditorHistory } from "@/utils/editorHistory";
 import "./menu.css";
+import useSidebarWorkspace from "@/hooks/useSidebarWorkspace";
+import SidebarTabsMenu from "@/components/Layout/Sidebar/SidebarTabsMenu";
+import type { SidebarSide } from "@/utils/sidebarLayout";
 
 type Category = "File" | "Edit" | "Insert" | "View";
 const categories: Category[] = ["File", "Edit", "Insert", "View"];
 export default function Header({ leftExpanded, rightExpanded, toggleLeft, toggleRight }: { leftExpanded: boolean; rightExpanded: boolean; toggleLeft: () => void; toggleRight: () => void }) {
   const theme = useTheme(), files = useProjectFiles(), project = useSelector(selectProject), dispatch = useDispatch(), store = useStore<RootState>();
+  const workspace = useSidebarWorkspace();
+  const [tabMenu, setTabMenu] = useState<{side: SidebarSide; anchor: HTMLElement} | null>(null);
   const flow = useReactFlow(), center = useViewportCenteredNode();
   const compact = useMediaQuery('(max-width: 520px)');
   const [active, setActive] = useState<Category | null>(null), [anchor, setAnchor] = useState<HTMLElement | null>(null), [roving, setRoving] = useState(0), [shapes, setShapes] = useState(false);
@@ -32,11 +37,12 @@ export default function Header({ leftExpanded, rightExpanded, toggleLeft, toggle
     if (element && bar.current?.contains(element)) return;
     setOrigin({ element, history: focusedEditorHistory(element), owner: element?.closest('.react-flow__node')?.getAttribute('data-id') ?? undefined });
   };
-  const open = (category: Category, element: HTMLElement) => { capture(); setAnchor(element); setActive(category); setRoving(categories.indexOf(category)); };
+  const open = (category: Category, element: HTMLElement) => { capture(); setTabMenu(null); setAnchor(element); setActive(category); setRoving(categories.indexOf(category)); };
   const restore = () => { if (origin.history) origin.history.focus(); else origin.element?.focus(); };
-  const close = (restoreFocus = true) => { setActive(null); if (restoreFocus) restore(); else origin.history?.release(); };
+  const close = (restoreFocus = true) => { setTabMenu(null); setActive(null); if (restoreFocus) restore(); else origin.history?.release(); };
   const canvas = (action: () => void) => { close(false); origin.element?.blur(); dispatch(setActiveKeyboardScope(null)); action(); };
   const switchMenu = (delta: number) => {
+    setTabMenu(null);
     const next = (categories.indexOf(active ?? categories[roving]) + delta + categories.length) % categories.length;
     setRoving(next); setActive(categories[next]);
     if (!compact) { const button = bar.current?.querySelectorAll<HTMLButtonElement>('[data-app-category]')[next]; if (button) setAnchor(button); }
@@ -49,8 +55,14 @@ export default function Header({ leftExpanded, rightExpanded, toggleLeft, toggle
   const canUndo = history ? history.canUndo() : !inputOrigin && state.chart.history.length > 0;
   const canRedo = history ? history.canRedo() : !inputOrigin && state.chart.future.length > 0;
   const busy = !!files.busy;
-  const item = (label: string, action: () => void, disabled = false, shortcut?: string, checked?: boolean) => <MenuItem key={label} disabled={disabled} role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={checked} onClick={action}>
+  const item = (label: string, action: () => void, disabled = false, shortcut?: string, checked?: boolean) => <MenuItem key={label} disabled={disabled} role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={checked} onClick={action} onMouseEnter={() => setTabMenu(null)}>
     <span className="app-menu-check">{checked ? '\u2713' : ''}</span><span>{label}</span>{shortcut && <span className="app-menu-shortcut">{shortcut}</span>}
+  </MenuItem>;
+  const tabSubmenu = (side: SidebarSide) => <MenuItem key={`${side}-tabs`} aria-haspopup="menu" aria-expanded={tabMenu?.side === side}
+    onClick={event => setTabMenu({side, anchor: event.currentTarget})}
+    onMouseEnter={event => setTabMenu({side, anchor: event.currentTarget})}
+    onKeyDown={event => {if(event.key === 'ArrowRight'){event.preventDefault();event.stopPropagation();setTabMenu({side,anchor:event.currentTarget});}}}>
+    <span className="app-menu-check"/><span>{side === 'left' ? 'Left' : 'Right'} sidebar tabs</span><span className="app-menu-shortcut" aria-hidden="true">▸</span>
   </MenuItem>;
   const insert = (kind: keyof typeof nodeTypes) => canvas(() => dispatch(createNode(center(nodeTypes[kind].defaultData(selectNodes(store.getState()))))));
   const onMenuKey = (event: KeyboardEvent) => {
@@ -91,8 +103,10 @@ export default function Header({ leftExpanded, rightExpanded, toggleLeft, toggle
         <Divider key="groups"/>,item('Group elements',()=>canvas(()=>dispatch(groupSelectedNodes())),!selectCanGroupSelectedNodes(state)||!!history||busy,/Mac|iPhone|iPad/.test(navigator.platform)?"⌘G":"Ctrl+G"),item('Ungroup elements',()=>canvas(()=>dispatch(ungroupSelectedNodes())),!selectCanUngroupSelectedNodes(state)||!!history||busy,/Mac|iPhone|iPad/.test(navigator.platform)?"⇧⌘G":"Ctrl+Shift+G"),
       ]}
       {active==='Insert' && [item('Shapes...',()=>{close(false);setShapes(true)},!files.active||busy),...Object.entries(nodeTypes).map(([key,value])=>item(value.label,()=>insert(key as keyof typeof nodeTypes),!files.active||busy)),<Divider key="assets"/>,item('Assets...',()=>{close(false);files.setAssetsOpen(true)},!files.active||busy)]}
-      {active==='View' && [item('Zoom in',()=>canvas(()=>{void flow.zoomIn()}),!files.active),item('Zoom out',()=>canvas(()=>{void flow.zoomOut()}),!files.active),item('Actual size (100%)',()=>canvas(()=>{void flow.zoomTo(1)}),!files.active),item('Fit diagram',()=>canvas(()=>{void flow.fitView({padding:0.2})}),!files.active||!selectNodes(state).length),<Divider key="panels"/>,item('Layers sidebar',()=>{close(false);toggleLeft()},false,undefined,leftExpanded),item('Properties sidebar',()=>{close(false);toggleRight()},false,undefined,rightExpanded)]}
+      {active==='View' && [item('Zoom in',()=>canvas(()=>{void flow.zoomIn()}),!files.active),item('Zoom out',()=>canvas(()=>{void flow.zoomOut()}),!files.active),item('Actual size (100%)',()=>canvas(()=>{void flow.zoomTo(1)}),!files.active),item('Fit diagram',()=>canvas(()=>{void flow.fitView({padding:0.2})}),!files.active||!selectNodes(state).length),<Divider key="panels"/>,item('Show left sidebar',()=>{close(false);toggleLeft()},false,undefined,leftExpanded),item('Show right sidebar',()=>{close(false);toggleRight()},false,undefined,rightExpanded),<Divider key="tabs"/>,tabSubmenu('left'),tabSubmenu('right'),item('Reset sidebar layout',()=>{close(false);workspace.reset()})]}
     </Menu>
+    <SidebarTabsMenu side={tabMenu?.side ?? 'left'} anchor={active === 'View' ? tabMenu?.anchor ?? null : null}
+      onClose={() => {const trigger=tabMenu?.anchor;setTabMenu(null);requestAnimationFrame(()=>trigger?.focus());}} />
     <input ref={input} type="file" hidden accept=".dinogram" aria-label="Import Dinogram project" onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void files.run('Importing project...',()=>files.importProject(file))}}/>
     <Dialog open={shapes} onClose={()=>setShapes(false)} aria-labelledby="app-shape-title"><DialogTitle id="app-shape-title">Choose a shape</DialogTitle><DialogContent><Box sx={{display:'flex',flexWrap:'wrap',gap:1}}>{Object.values(shapeMap).map(shape=><Button key={shape.key} aria-label={`Insert ${shape.label}`} onClick={()=>{setShapes(false);canvas(()=>dispatch(createNode(center(shapeFactory(selectNodes(store.getState()),shape)))))}}>{shape.label}</Button>)}</Box></DialogContent></Dialog>
   </AppBar>;

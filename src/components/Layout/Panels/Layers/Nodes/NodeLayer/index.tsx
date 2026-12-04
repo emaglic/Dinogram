@@ -1,8 +1,9 @@
 import { MouseEvent } from "react";
+import { isNodeLocked } from "@/utils/groupScope";
 import { useTheme } from "@mui/material/styles";
 import { Box, Tooltip, Typography } from "@mui/material";
 import { useDispatch, useSelector } from "react-redux";
-import { onSelectNode, selectNodeIds, updateNodeData } from "@/state/Chart/chartSlice";
+import { onSelectNode, selectNodeIds, selectNodes, updateNodeData } from "@/state/Chart/chartSlice";
 import Styles from "./index.style";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
@@ -43,10 +44,12 @@ const NodeLayer = ({
   const dispatch = useDispatch();
   const theme = useTheme();
   const enteredGroup=useSelector(selectEnteredGroup);
+  const nodes=useSelector(selectNodes);
   const entered=enteredGroup===node.id;
   const styles = Styles(theme);
 
   const handleSelected = () => {
+    if(isNodeLocked(nodes,node.id))return;
     dispatch(setEnteredGroup(node.parentId??null));
     if(enteredGroup!==(node.parentId??null))dispatch(selectNodeIds([node.id]));
     else dispatch(onSelectNode({ id: node.id, keyboardKeys }));

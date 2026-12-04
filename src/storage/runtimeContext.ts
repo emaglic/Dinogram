@@ -2,7 +2,7 @@ import { createContext } from "react";
 import type { AssetInfo, StoredProject } from "./types";
 import type { SaveStatus } from "./asyncAutosave";
 
-export type AssetEditorOrigin = "assets" | "sidebar" | "canvas";
+export type AssetEditorOrigin = "assets" | "sidebar" | "sidebar-left" | "sidebar-right" | "canvas";
 
 export interface ProjectFilesContext {
   active: boolean;

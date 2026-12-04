@@ -436,3 +436,33 @@ test('asset title and content changes preserve every placement layout and local 
   assert.equal(state.history.length,historyCount);
   assert.ok(state.present.nodes.filter(node=>node.data.contentAssetId===first.data.contentAssetId).every(node=>node.data.content==='<p>Focused view edit</p>'));
 });
+
+test('locking a selected group deselects its subtree and rejects selection and movement until unlock',()=>{
+  let state=groupFixture();
+  state=reduce(state,actions.selectNodeIds(['group','a']));
+  state=reduce(state,actions.updateNodeData({id:'group',data:{locked:true}}));
+  assert.ok(state.present.nodes.every(n=>n.data.locked&&!n.selected));
+  const locked=structuredClone(state.present.nodes);
+  state=reduce(state,actions.selectNodeIds(['group','a','b']));
+  state=reduce(state,actions.onSelectNode({id:'a',keyboardKeys:{ctrl:true}}));
+  state=reduce(state,actions.onNodesChange([[{type:'select',id:'group',selected:true},{type:'position',id:'group',position:{x:999,y:999}}],null]));
+  assert.deepEqual(state.present.nodes,locked);
+  state=reduce(state,actions.undo());
+  assert.ok(state.present.nodes.every(n=>!n.data.locked));
+  state=reduce(state,actions.redo());
+  assert.ok(state.present.nodes.every(n=>n.data.locked&&!n.selected));
+  state=reduce(state,actions.updateNodeData({id:'group',data:{locked:false}}));
+  state=reduce(state,actions.selectNodeIds(['group']));
+  assert.equal(state.present.nodes.find(n=>n.id==='group').selected,true);
+});
+
+test('an individually locked element cannot be selected or moved while its peer remains usable',()=>{
+  let state=groupFixture();
+  state=reduce(state,actions.updateNodeData({id:'a',data:{locked:true}}));
+  const before=state.present.nodes.find(n=>n.id==='a');
+  state=reduce(state,actions.selectNodeIds(['a','b']));
+  assert.equal(state.present.nodes.find(n=>n.id==='a').selected,false);
+  assert.equal(state.present.nodes.find(n=>n.id==='b').selected,true);
+  state=reduce(state,actions.onNodesChange([[{type:'position',id:'a',position:{x:800,y:900}}],null]));
+  assert.deepEqual(state.present.nodes.find(n=>n.id==='a'),before);
+});

@@ -16,7 +16,7 @@ import { ASSET_DRAG_TYPE, assetEntries, assetEntryKey, assetEntryType, canPlaceA
 import AssetThumbnail, { AssetTypeIcon } from "./AssetThumbnail";
 import useAssetActions from "./useAssetActions";
 
-export default function AssetsSidebar() {
+export default function AssetsSidebar({side = "left"}: {side?: "left" | "right"}) {
   const files=useProjectFiles(), actions=useAssetActions(), dispatch=useDispatch(), store=useStore<RootState>();
   const project=useSelector(selectProject), content=useSelector(selectContentAssets), nodes=useSelector(selectNodes);
   const [query,setQuery]=useState(""), [filter,setFilter]=useState<AssetFilter>("all");
@@ -31,10 +31,10 @@ export default function AssetsSidebar() {
   const reveal=(key:string) => requestAnimationFrame(() => {
     list.current?.querySelector<HTMLElement>(`[data-sidebar-asset="${CSS.escape(key)}"]`)?.scrollIntoView({block:"nearest",inline:"nearest"});
   });
-  const edit=(entry:AssetEntry) => { if(entry.source === "content")files.openAssetEditor(entry.asset.id,"sidebar"); };
+  const edit=(entry:AssetEntry) => { if(entry.source === "content")files.openAssetEditor(entry.asset.id,`sidebar-${side}`); };
   const place=(entry:AssetEntry) => { if(entry.source === "content")actions.placeContent(entry.asset.id);else actions.placeFile(entry.asset); };
   const canEdit=(entry:AssetEntry) => entry.source === "content" && (entry.asset.kind === "richText" || entry.asset.kind === "code");
-  const create=(kind:"richText"|"code") => { setNewAnchor(null);setQuery("");setFilter("all");resetScroll();const id=actions.newDocument(kind,"sidebar");if(id)reveal(`content:${id}`); };
+  const create=(kind:"richText"|"code") => { setNewAnchor(null);setQuery("");setFilter("all");resetScroll();const id=actions.newDocument(kind,`sidebar-${side}`);if(id)reveal(`content:${id}`); };
   return <Box data-assets-sidebar data-dinogram-keyboard-scope="assets"
     onFocusCapture={() => dispatch(setActiveKeyboardScope("form"))}
     onBlurCapture={event => {

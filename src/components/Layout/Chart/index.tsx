@@ -1,5 +1,5 @@
 import ArrowBack from "@mui/icons-material/ArrowBack";
-import { scopeIds, scopePath, interactiveIds, doubleTap, type Tap } from "@/utils/groupScope";
+import { scopeIds, scopePath, interactiveIds, isNodeLocked, doubleTap, type Tap } from "@/utils/groupScope";
 import SelectionTransformControls from "./SelectionTransformControls";
 import { projectCanvasNodes, worldMatrices, inverse } from "@/utils/affine";
 import { selectionTarget } from "@/utils/groupHierarchy";
@@ -51,10 +51,10 @@ function Chart() {
   const interactive=useMemo(()=>interactiveIds(nodes,enteredGroup),[nodes,enteredGroup]);
   const path=useMemo(()=>scopePath(nodes,enteredGroup),[nodes,enteredGroup]);
   const canvasNodes=useMemo(()=>projectedNodes.map(node=>{
-    const outside=!!enteredGroup&&!inside.has(node.id),frame=node.id===enteredGroup,active=interactive.has(node.id);
-    return {...node,selectable:active,draggable:active,connectable:active,focusable:active,domAttributes:{...node.domAttributes,inert:!active&&!frame},
+    const outside=!!enteredGroup&&!inside.has(node.id),frame=node.id===enteredGroup&&!isNodeLocked(nodes,node.id),active=interactive.has(node.id);
+    return {...node,selectable:active,draggable:active,connectable:active,focusable:active,selected:active&&node.selected,domAttributes:{...node.domAttributes,inert:!active&&!frame},
       style:{...node.style,opacity:outside?0.3:1,...(!active&&!frame?{pointerEvents:"none" as const}:{})}};
-  }),[projectedNodes,enteredGroup,inside,interactive]);
+  }),[projectedNodes,enteredGroup,inside,interactive,nodes]);
   useEffect(()=>{
     const selected=nodes.filter(n=>n.selected),allowed=selected.filter(n=>interactive.has(n.id));
     if(allowed.length!==selected.length)dispatch(selectNodeIds(allowed.map(n=>n.id)));
@@ -66,7 +66,7 @@ function Chart() {
     const child=raw!==id?selectionTarget(nodes,raw,id):nodes.find(n=>n.parentId===id)?.id;
     dispatch(selectNodeIds(child?[child]:[]));
   };
-  useEffect(()=>{if(enteredGroup&&!nodes.some(n=>n.id===enteredGroup&&n.type==="group"))dispatch(setEnteredGroup(null));},[enteredGroup,nodes,dispatch]);
+  useEffect(()=>{if(enteredGroup&&(!nodes.some(n=>n.id===enteredGroup&&n.type==="group")||isNodeLocked(nodes,enteredGroup)))dispatch(setEnteredGroup(null));},[enteredGroup,nodes,dispatch]);
   // Fit existing diagrams on open, without queuing a zoom jump for an empty
   // diagram's first insertion after the user has already panned or zoomed.
   const [fitInitialView] = useState(() => nodes.length > 0);
@@ -192,7 +192,7 @@ function Chart() {
           if(!(event.target instanceof Element))return;
           const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");if(!raw||raw===enteredGroup)return;
           const target=selectionTarget(nodes,raw,enteredGroup),group=nodes.find(n=>n.id===target&&n.type==="group");
-          if(!group)return;
+          if(!group||isNodeLocked(nodes,group.id))return;
           event.preventDefault();event.stopPropagation();enterGroup(group.id,raw);
         }}
         onPointerCancelCapture={()=>{touchStart.current=null;lastTap.current=null;}}
@@ -202,11 +202,11 @@ function Chart() {
           if(!start||Math.hypot(event.clientX-start.x,event.clientY-start.y)>8){lastTap.current=null;return;}
           const raw=event.target.closest(".react-flow__node")?.getAttribute("data-id");if(!raw||raw===enteredGroup||!inside.has(raw))return;
           const target=selectionTarget(nodes,raw,enteredGroup),tap={id:target,scope:enteredGroup,time:Date.now(),x:event.clientX,y:event.clientY};
-          if(!doubleTap(lastTap.current,tap)){lastTap.current=tap;dispatch(selectNodeIds([target]));return;}
+          if(isNodeLocked(nodes,target))return; if(!doubleTap(lastTap.current,tap)){lastTap.current=tap;dispatch(selectNodeIds([target]));return;}
           lastTap.current=null;ignoreDoubleUntil.current=Date.now()+500;
           const node=nodes.find(n=>n.id===target);
           if(node?.type==="group"){event.preventDefault();event.stopPropagation();enterGroup(target,raw);}
-          else if(node && ["richText","code"].includes(node.type)&&!node.data.locked){event.preventDefault();event.stopPropagation();document.querySelector(`[data-editor-node="${CSS.escape(target)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));}
+          else if(node && ["richText","code","web","video","drawing"].includes(node.type)&&!node.data.locked){event.preventDefault();event.stopPropagation();document.querySelector(`[data-editor-node="${CSS.escape(target)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));}
         }}
         onPointerDownCapture={event => {
           if(event.pointerType==="touch")touchStart.current={x:event.clientX,y:event.clientY};
@@ -221,7 +221,7 @@ function Chart() {
         onContextMenu={(evt: MouseEvent<HTMLElement>): void => {
           evt.preventDefault();
           const id = evt.target instanceof Element ? evt.target.closest(".react-flow__node")?.getAttribute("data-id") : null;
-          const target=id?selectionTarget(nodes,id,enteredGroup):null;
+          const candidate=id?selectionTarget(nodes,id,enteredGroup):null; const target=candidate&&!isNodeLocked(nodes,candidate)?candidate:null;
           if(target&&!nodes.find(n=>n.id===target)?.selected)dispatch(selectNodeIds([target]));
           handleContextMenuOpen(evt, nodes.find(node => node.id === target));
         }}

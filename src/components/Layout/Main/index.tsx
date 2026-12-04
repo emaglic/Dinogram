@@ -1,4 +1,5 @@
-import { useState } from "react";
+import useSidebarWorkspace from "@/hooks/useSidebarWorkspace";
+import SidebarWorkspaceProvider from "@/components/Layout/Sidebar/WorkspaceProvider";
 import Chart from "@/components/Layout/Chart";
 import Header from "@/components/Layout/Header";
 import Styles from "./index.style";
@@ -16,8 +17,10 @@ const Main = ({ initialPicker = false }: { initialPicker?: boolean }) => {
   const styles = Styles();
   const projectId = useSelector(selectProject).id;
 
-  const [leftPanelExpanded, setLeftPanelExpanded] = useState(true);
-  const [rightPanelExpanded, setRightPanelExpanded] = useState(true);
+  const { layout, setExpanded } = useSidebarWorkspace();
+  const leftPanelExpanded = layout.left.expanded, rightPanelExpanded = layout.right.expanded;
+  const setLeftPanelExpanded = (value: boolean) => setExpanded('left', value);
+  const setRightPanelExpanded = (value: boolean) => setExpanded('right', value);
 
   return (
     <>
@@ -25,7 +28,7 @@ const Main = ({ initialPicker = false }: { initialPicker?: boolean }) => {
         <ProjectFilesProvider initialPicker={initialPicker}>
         <KeyboardEvents />
         <Box sx={styles.container}>
-          <Header leftExpanded={leftPanelExpanded} rightExpanded={rightPanelExpanded} toggleLeft={() => setLeftPanelExpanded(value => !value)} toggleRight={() => setRightPanelExpanded(value => !value)} />
+          <Header leftExpanded={leftPanelExpanded} rightExpanded={rightPanelExpanded} toggleLeft={() => setLeftPanelExpanded(!leftPanelExpanded)} toggleRight={() => setRightPanelExpanded(!rightPanelExpanded)} />
           <TopControls />
           <Box
             sx={{
@@ -57,4 +60,6 @@ const Main = ({ initialPicker = false }: { initialPicker?: boolean }) => {
   );
 };
 
-export default Main;
+export default function WorkspaceMain(props: { initialPicker?: boolean }) {
+  return <SidebarWorkspaceProvider><Main {...props} /></SidebarWorkspaceProvider>;
+}

@@ -39,7 +39,7 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
   const mode = useSelector(selectToolMode);
   const editorScope = useSelector(selectActiveKeyboardScope);
   const enteredGroup=useSelector(selectEnteredGroup);
-  const interactive=!!node && node.id!==enteredGroup && (node.parentId??null)===enteredGroup;
+  const interactive=!!node && !data.locked && node.id!==enteredGroup && (node.parentId??null)===enteredGroup;
   const updateNodeInternals = useUpdateNodeInternals();
   const rotation = data.rotation || 0;
   const width = node?.width ?? node?.measured?.width ?? minWidth;
@@ -57,10 +57,10 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
       onContextMenu={() => { if (node && !node.selected) dispatch(onSelectNode({ id, keyboardKeys })); }}>
       <Box data-id="rotated-node-content" sx={{ ...styles.container(selected, data.visible), outline:selected?`1px solid ${theme.palette.primary.main}`:null, position:"absolute",width:width/scale.x,height:height/scale.y,transformOrigin:"0 0",transform: `matrix(${matrix.join(",")}) scale(${scale.x},${scale.y})` }}
         className={`${data.locked ? "nodrag" : ""} ${classes.rotatableNode}`}>
-        {data.baseNodeComponent?.showHeader || type === "richText" || type === "code" ? <Box className={type === "richText" || type === "code" ? "editor-drag-handle" : undefined}
-          tabIndex={type === "richText" || type === "code" ? 0 : undefined} aria-label={`Move ${label}`} title={`Drag to move ${label}`}
+        {data.baseNodeComponent?.showHeader || type === "richText" || type === "code" || type === "web" || type === "video" || type === "drawing" ? <Box className={type === "richText" || type === "code" || type === "web" || type === "video" || type === "drawing" ? "editor-drag-handle" : undefined}
+          tabIndex={type === "richText" || type === "code" || type === "web" || type === "video" || type === "drawing" ? 0 : undefined} aria-label={`Move ${label}`} title={`Drag to move ${label}`}
           onPointerDownCapture={() => {
-            if (type !== "richText" && type !== "code") return;
+            if (type !== "richText" && type !== "code" && type !== "web" && type !== "video" && type !== "drawing") return;
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
             dispatch(setActiveKeyboardScope(null));
           }} sx={!data.baseNodeComponent?.showHeader ? { height: 16, overflow: "hidden", cursor: "grab", flexShrink: 0, "& > div": { minHeight: 16, height: 16 }, "& svg": { fontSize: 16 } } : { cursor: "grab" }}>
