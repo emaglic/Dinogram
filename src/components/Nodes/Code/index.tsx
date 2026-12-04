@@ -17,6 +17,7 @@ import {
 } from "@/state/Settings/settingsSlice";
 import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
 import { registerEditorHistory } from "@/utils/editorHistory";
+import type { CodeEditorView } from '@/types/focusedEditorView';
 
 const minWidth = 10;
 const minHeight = 10;
@@ -54,7 +55,9 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => (
   </BaseNode>
 );
 
-export const CodeEditor = ({ id, selected = false, data, focused = false }: Pick<CodeNodeProps, "id" | "selected" | "data"> & { focused?: boolean }) => {
+export const CodeEditor = ({ id, selected = false, data, focused = false, initialView, onViewReady }: Pick<CodeNodeProps, "id" | "selected" | "data"> & {
+  focused?: boolean;initialView?:CodeEditorView|null;onViewReady?:(capture:(()=>CodeEditorView|null)|null)=>void;
+}) => {
   const theme = useTheme();
   const styles = Styles(theme);
 
@@ -147,7 +150,15 @@ export const CodeEditor = ({ id, selected = false, data, focused = false }: Pick
     editor.onDidBlurEditorWidget(() => {
       stopEditing();
     });
-    if (focused) editor.focus();
+    if (focused) {
+      if(initialView){
+        if(initialView.selection)editor.setSelection(initialView.selection);
+        editor.setScrollPosition({scrollTop:initialView.scrollTop,scrollLeft:initialView.scrollLeft});
+      }
+      onViewReady?.(()=>({selection:editor.getSelection(),scrollTop:editor.getScrollTop(),scrollLeft:editor.getScrollLeft()}));
+      editor.onDidDispose(()=>onViewReady?.(null));
+      editor.focus();
+    }
   };
 
   const handleEditorChange:OnChange = (newValue,event) => {
@@ -194,6 +205,7 @@ export const CodeEditor = ({ id, selected = false, data, focused = false }: Pick
         >
           <Editor
             onMount={handleEditorDidMount}
+            saveViewState={!focused}
             height="100%"
             width="100%"
             language={data.code.language || "plaintext"}

@@ -41,7 +41,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
     setAssetsOpen(false);
     setFocusedAsset({id, projectId:store.getState().project.id, origin, nodeId});
   };
-  const closeAssetEditor = (place = false) => {
+  const closeAssetEditor = (place = false, activeAssetId?:string) => {
     flushPendingEdits();
     dispatch(setActiveKeyboardScope(null));
     setFocusedAsset(null);
@@ -54,6 +54,10 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
         const sidebar = document.querySelector(`[data-sidebar="${side}"]`);
         const row=sidebar?.querySelector<HTMLElement>(`[data-sidebar-asset="content:${CSS.escape(focusedAsset.id)}"] button`);
         (row ?? sidebar?.querySelector<HTMLElement>('[data-assets-sidebar] input'))?.focus({preventScroll:true});
+      } else if (place && activeAssetId) {
+        const nodes=store.getState().chart.present.nodes;
+        const node=nodes.find(n=>n.selected&&n.data.contentAssetId===activeAssetId) ?? nodes.find(n=>n.data.contentAssetId===activeAssetId);
+        if(node)document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(node.id)}"] .editor-drag-handle`)?.focus();
       } else if (returnFocus.current?.isConnected && returnFocus.current.closest(".react-flow")) returnFocus.current.focus();
       else {
         const node = store.getState().chart.present.nodes.find(node => focusedAsset?.nodeId ? node.id === focusedAsset.nodeId : node.data.contentAssetId === focusedAsset?.id);

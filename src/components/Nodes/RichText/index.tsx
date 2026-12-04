@@ -17,6 +17,7 @@ import Toolbar from "./Toolbar";
 import DocumentTools, { type DocumentToolsHandle } from "./DocumentTools";
 import "./editor.css";
 import { registerEditorHistory } from "@/utils/editorHistory";
+import type { RichEditorView } from '@/types/focusedEditorView';
 
 type Props = CanvasNodeProps<ReturnType<typeof factory>["data"]>;
 
@@ -26,8 +27,9 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
   </BaseNode>;
 }
 
-export function RichTextEditor({ selected = false, data, id, focused = false }: Pick<Props, "id" | "selected"> & {
+export function RichTextEditor({ selected = false, data, id, focused = false, initialView, onViewReady }: Pick<Props, "id" | "selected"> & {
   data: Props["data"] & { contentAssetId?: string }; focused?: boolean;
+  initialView?:RichEditorView;onViewReady?:(capture:(()=>RichEditorView)|null)=>void;
 }) {
   const dispatch = useDispatch();
   const files = useProjectFiles();
@@ -140,6 +142,19 @@ export function RichTextEditor({ selected = false, data, id, focused = false }: 
       focus: () => { if (!editor.isDestroyed) editor.commands.focus(); }, canUndo: () => !editor.isDestroyed && editor.isEditable && (contentAssetId?(pendingHtml.current!==null||!!store.getState().chart.contentHistory.find(h=>h.id===contentAssetId)?.past.length):editor.can().undo()), canRedo: () => !editor.isDestroyed && editor.isEditable && (contentAssetId?(pendingHtml.current===null&&!!store.getState().chart.contentHistory.find(h=>h.id===contentAssetId)?.future.length):editor.can().redo()),
     });
   }, [editor, stopEditing, contentAssetId, assetUndo, store]);
+
+  useEffect(()=>{
+    if(!focused||!editor)return;
+    const scroll=frame.current?.querySelector<HTMLElement>('.rich-text-body');
+    onViewReady?.(()=>({from:editor.state.selection.from,to:editor.state.selection.to,scrollTop:scroll?.scrollTop??0,scrollLeft:scroll?.scrollLeft??0}));
+    const restore=requestAnimationFrame(()=>{
+      if(!initialView||editor.isDestroyed)return;
+      const limit=editor.state.doc.content.size;
+      editor.commands.setTextSelection({from:Math.min(initialView.from,limit),to:Math.min(initialView.to,limit)});
+      if(scroll){scroll.scrollTop=initialView.scrollTop;scroll.scrollLeft=initialView.scrollLeft;}
+    });
+    return()=>{cancelAnimationFrame(restore);onViewReady?.(null);};
+  },[focused,editor,initialView,onViewReady]);
 
   const insertImages = (picked: File[]) => {
     if (!editor || editor.isDestroyed || !editor.isEditable || files.busy) return;

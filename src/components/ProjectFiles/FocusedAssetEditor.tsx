@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Alert, Box, Button, Dialog, IconButton, InputBase, MenuItem, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import ArrowBack from "@mui/icons-material/ArrowBack";
@@ -14,13 +14,29 @@ import type { AssetEditorOrigin } from "@/storage/runtimeContext";
 import useProjectFiles from "@/hooks/useProjectFiles";
 import useContentPlacement from "./useContentPlacement";
 import { flushPendingEdits } from "@/storage/pendingEdits";
+import { useMediaQuery } from '@mui/material';
+import FolderOpen from '@mui/icons-material/FolderOpen';
+import FocusedAssetsSidebar from './FocusedAssetsSidebar';
+import type { FocusedEditorView, RichEditorView, CodeEditorView } from '@/types/focusedEditorView';
 
 export default function FocusedAssetEditor({assetId, origin, onBack}: {
-  assetId:string; origin:AssetEditorOrigin; onBack:(place?:boolean)=>void;
+  assetId:string; origin:AssetEditorOrigin; onBack:(place?:boolean,activeAssetId?:string)=>void;
 }) {
   const files = useProjectFiles(), dispatch = useDispatch(), place = useContentPlacement();
-  const asset = useSelector(selectContentAssets).find(asset => asset.id === assetId);
-  const history = useSelector(selectContentHistory).find(history => history.id === assetId);
+  const assets = useSelector(selectContentAssets);
+  const [selection,setSelection] = useState<{id:string;view?:FocusedEditorView}>({id:assetId});
+  const asset = assets.find(asset => asset.id === selection.id);
+  const history = useSelector(selectContentHistory).find(history => history.id === selection.id);
+  const views=useRef(new Map<string,FocusedEditorView>());
+  const richCapture=useRef<(()=>RichEditorView)|null>(null),codeCapture=useRef<(()=>CodeEditorView|null)|null>(null);
+  const onRichReady=useCallback((capture:(()=>RichEditorView)|null)=>{richCapture.current=capture;},[]);
+  const onCodeReady=useCallback((capture:(()=>CodeEditorView|null)|null)=>{codeCapture.current=capture;},[]);
+  const narrow=useMediaQuery('(max-width:767px)'),sidebarId=useId(),toggleRef=useRef<HTMLButtonElement>(null);
+  const [desktopOpen,setDesktopOpen]=useState(()=>{try{return localStorage.getItem('dinogram-focused-assets-open')!=='false';}catch{return true;}});
+  const [mobileOpen,setMobileOpen]=useState(false);
+  const sidebarOpen=narrow?mobileOpen:desktopOpen;
+  const setSidebarOpen=(open:boolean)=>{if(narrow)setMobileOpen(open);else{setDesktopOpen(open);try{localStorage.setItem('dinogram-focused-assets-open',String(open));}catch{/* Session preference still works. */}}};
+  const closeSidebar=()=>{setSidebarOpen(false);requestAnimationFrame(()=>toggleRef.current?.focus());};
   const [defaults] = useState(() => ({rich:richTextFactory([]).data, code:codeFactory([]).data}));
   const [name, setName] = useState(asset?.name ?? "");
   if (!asset || (asset.kind !== "richText" && asset.kind !== "code")) return null;
@@ -28,11 +44,22 @@ export default function FocusedAssetEditor({assetId, origin, onBack}: {
     const next = name.trim().slice(0,200) || asset.name;
     setName(next); dispatch(renameContentAsset({id:asset.id, name:next}));
   };
-  const back = (placed = false) => { commitName(); flushPendingEdits(); onBack(placed); };
+  const back = (placed = false) => { commitName(); flushPendingEdits(); onBack(placed,asset.id); };
+  const chooseAsset=(id:string)=>{
+    if(files.busy)return;
+    const next=assets.find(a=>a.id===id&&(a.kind==='richText'||a.kind==='code'));if(!next)return;
+    if(id!==selection.id){
+      const previous=views.current.get(selection.id);
+      views.current.set(selection.id,{rich:richCapture.current?.()??previous?.rich,code:codeCapture.current?.()??previous?.code});
+      commitName();flushPendingEdits();
+      setSelection({id,view:views.current.get(id)});setName(next.name);
+    }
+    if(narrow)setMobileOpen(false);
+  };
   const languages = codeSchema.properties.data.properties.code.properties.language.enum;
   const richData = {...defaults.rich, content:asset.content, contentAssetId:asset.id};
   const codeData = {...defaults.code, code:{value:asset.content, language:asset.language || "plaintext"}, contentAssetId:asset.id};
-  return <Dialog open fullScreen data-focused-asset-editor={assetId} transitionDuration={0} disableRestoreFocus aria-labelledby="focused-editor-label"
+  return <Dialog open fullScreen data-focused-asset-editor={asset.id} transitionDuration={0} disableRestoreFocus aria-labelledby="focused-editor-label"
     onClose={(_,reason) => { if (reason === "escapeKeyDown" && !files.busy) back(); }}
     slotProps={{paper:{sx:{backgroundColor:"background.default", overflow:"hidden"}}}}
     onKeyDown={event => {
@@ -42,6 +69,7 @@ export default function FocusedAssetEditor({assetId, origin, onBack}: {
     }}>
     <Box component="header" sx={{borderBottom:1, borderColor:"divider", bgcolor:"background.paper", px:{xs:1.5,sm:3}, py:1.25, flexShrink:0}}>
       <Stack direction="row" spacing={1.5} alignItems="center" useFlexGap sx={{flexWrap:"wrap"}}>
+        <Tooltip title={sidebarOpen?'Hide Assets sidebar':'Show Assets sidebar'}><IconButton ref={toggleRef} aria-label={sidebarOpen?'Hide Assets sidebar':'Show Assets sidebar'} aria-expanded={sidebarOpen} aria-controls={sidebarId} onClick={()=>setSidebarOpen(!sidebarOpen)}><FolderOpen/></IconButton></Tooltip>
         <Tooltip title={origin !== "canvas" ? "Back to Assets" : "Back to canvas"}>
           <IconButton aria-label={origin !== "canvas" ? "Back to Assets" : "Back to canvas"} onClick={() => back()} disabled={!!files.busy}><ArrowBack /></IconButton>
         </Tooltip>
@@ -61,6 +89,9 @@ export default function FocusedAssetEditor({assetId, origin, onBack}: {
       </Stack>
     </Box>
     {!!files.error && <Alert severity="error" action={files.saveStatus === "error" ? <Button color="inherit" size="small" onClick={files.retry}>Retry save</Button> : undefined}>{files.error}</Alert>}
+    <Box sx={{display:"flex",flex:"1 1 0",minHeight:0,minWidth:0}}>
+      <FocusedAssetsSidebar id={sidebarId} open={sidebarOpen} narrow={narrow} activeId={asset.id} busy={!!files.busy} onChoose={chooseAsset} onClose={closeSidebar}/>
+      <Box sx={{display:"flex",flexDirection:"column",flex:1,minHeight:0,minWidth:0}}>
     {asset.kind === "code" && <Stack direction="row" alignItems="center" spacing={1} sx={{px:{xs:2,sm:3},py:1,bgcolor:"background.paper",borderBottom:1,borderColor:"divider",flexShrink:0}}>
       <Tooltip title="Undo code edit"><span><IconButton size="small" aria-label="Undo code edit" disabled={!history?.past.length} onMouseDown={event => event.preventDefault()} onClick={() => dispatch(undoContentAsset(asset.id))}><Undo fontSize="small" /></IconButton></span></Tooltip>
       <Tooltip title="Redo code edit"><span><IconButton size="small" aria-label="Redo code edit" disabled={!history?.future.length} onMouseDown={event => event.preventDefault()} onClick={() => dispatch(redoContentAsset(asset.id))}><Redo fontSize="small" /></IconButton></span></Tooltip>
@@ -72,7 +103,9 @@ export default function FocusedAssetEditor({assetId, origin, onBack}: {
       </TextField>
     </Stack>}
     <Box component="main" data-dinogram-keyboard-scope={asset.kind} sx={{flex:"1 1 0",minHeight:0,overflow:"hidden"}}>
-      {asset.kind === "richText" ? <RichTextEditor focused selected={false} id={`asset-${asset.id}`} data={richData} /> : <CodeEditor focused id={`asset-${asset.id}`} data={codeData} />}
+      {asset.kind === "richText" ? <RichTextEditor key={asset.id} focused selected={false} id={`asset-${asset.id}`} data={richData} initialView={selection.view?.rich} onViewReady={onRichReady} /> : <CodeEditor key={asset.id} focused id={`asset-${asset.id}`} data={codeData} initialView={selection.view?.code} onViewReady={onCodeReady} />}
+    </Box>
+      </Box>
     </Box>
   </Dialog>;
 }
