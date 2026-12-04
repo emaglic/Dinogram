@@ -1,22 +1,23 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Box, IconButton, Tooltip } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import { SxProps, Theme } from "@mui/material/styles";
 import { KeyboardScope } from "@/state/Settings/settingsSlice";
 
 interface EmbeddedEditorFrameProps {
-  directEditing?: boolean;
+  editorId: string;
   children: React.ReactNode;
   editTooltip: string;
   isDragging: boolean;
   isEditing: boolean;
   keyboardScope: Exclude<KeyboardScope, null>;
   selected: boolean;
-  onStartEditing: () => void;
+  onStartEditing: (coords?: {left:number;top:number}) => void;
   sx?: SxProps<Theme>;
 }
 
 const EmbeddedEditorFrame = ({
+  editorId,
   children,
   editTooltip,
   isDragging,
@@ -25,22 +26,40 @@ const EmbeddedEditorFrame = ({
   selected,
   onStartEditing,
   sx,
-  directEditing = false,
-}: EmbeddedEditorFrameProps) => (
+}: EmbeddedEditorFrameProps) => {
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = frame.current;
+    const edit = () => { if (selected && !isEditing) onStartEditing(); };
+    element?.addEventListener("dinogram-edit", edit);
+    return () => element?.removeEventListener("dinogram-edit", edit);
+  }, [selected, isEditing, onStartEditing]);
+  return (
   <Box
-    className={directEditing || isEditing && !isDragging ? "nodrag" : undefined}
+    ref={frame}
+    data-editor-node={editorId}
+    data-editing={isEditing ? "true" : "false"}
+    className={`${isEditing && !isDragging ? "nodrag" : "editor-drag-handle"} nopan nowheel`}
+    title={!isEditing ? "Double-click to edit" : undefined}
+    onDoubleClick={event => {
+      if (isEditing || !selected) return;
+      event.preventDefault(); event.stopPropagation();
+      onStartEditing({left:event.clientX,top:event.clientY});
+    }}
     data-dinogram-keyboard-scope={isEditing ? keyboardScope : undefined}
     sx={[
       {
         position: "relative",
         width: "100%",
         height: "100%",
+        cursor: isEditing ? "text" : "grab",
+        userSelect: isEditing ? undefined : "none",
       },
       ...(Array.isArray(sx) ? sx : sx ? [sx] : []),
     ]}
   >
-    {children}
-    {selected && !isEditing && !directEditing ? (
+    <div inert={!isEditing} style={{width:"100%",height:"100%",pointerEvents:isEditing ? "auto" : "none"}}>{children}</div>
+    {selected && !isEditing ? (
       <Tooltip title={editTooltip} arrow placement="left">
         <IconButton
           className="nodrag nopan"
@@ -75,6 +94,7 @@ const EmbeddedEditorFrame = ({
       </Tooltip>
     ) : null}
   </Box>
-);
+  );
+};
 
 export default EmbeddedEditorFrame;

@@ -1,4 +1,8 @@
 import { Box, IconButton, Tooltip } from "@mui/material";
+import { useSelector } from "react-redux";
+import { selectProject } from "@/state/Project/projectSlice";
+import AssetsSidebar from "@/components/ProjectFiles/AssetsSidebar";
+import PermMediaOutlined from "@mui/icons-material/PermMediaOutlined";
 import LayersPanel from "../Panels/Layers";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
@@ -36,6 +40,7 @@ const ExpandButton = ({ side, expanded }: Pick<Props, "side" | "expanded">) => {
 };
 
 const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
+  const projectId=useSelector(selectProject).id;
   const theme = useTheme();
   const styles = Styles(theme);
 
@@ -57,6 +62,8 @@ const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
     },
   ];
 
+  if(side === "left")tabs.push({label:"Assets",component:<AssetsSidebar key={projectId} />,icon:PermMediaOutlined});
+
   return (
     <Box
       sx={styles.container(side, expanded)}
@@ -73,10 +80,8 @@ const Sidebar = ({ defaultTab, expanded, setExpanded, side }: Props) => {
       >
         <ExpandButton side={side} expanded={expanded} />
       </IconButton></Tooltip>
-      <Box id={`${side}-sidebar-content`} sx={{ width: "100%", height: "100%", overflow: "hidden" }}>
-      {expanded && (
-        <AutoTabs iconOnly={true} tabs={tabs} defaultTab={defaultTab} />
-      )}
+      <Box id={`${side}-sidebar-content`} inert={!expanded} sx={{ width: "100%", height: "100%", overflow: "hidden", display:expanded?"block":"none" }}>
+      <AutoTabs iconOnly={true} tabs={tabs} defaultTab={defaultTab} ariaLabel={`${side} sidebar tabs`} />
       </Box>
     </Box>
   );

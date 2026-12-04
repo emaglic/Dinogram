@@ -1,21 +1,25 @@
 import { useImperativeHandle, useState, type ReactNode, type Ref } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { MenuItem, Divider, ListItemText, Paper, Popper } from "@mui/material";
+import { Button, MenuItem, Divider, ListItemText, Paper, Popper } from "@mui/material";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import DeleteOutline from "@mui/icons-material/DeleteOutline";
 import AspectRatio from "@mui/icons-material/AspectRatio";
 import { EditorMenu, EditorPopover } from "./EditorPopup";
+import { activeTableColumn, setTableColumnWidth, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH } from "./tableColumnWidth";
 import { selectTableCell } from "./tableSelection";
 
 export interface DocumentToolsHandle { openTable: (anchor?: HTMLElement) => void }
-type Target = { kind: "table" | "image"; anchor?: HTMLElement; point?: { top: number; left: number } };
+type Target = { kind: "table" | "image" | "column"; anchor?: HTMLElement; point?: { top: number; left: number } };
 
 export default function DocumentTools({ editor, enabled, owner, children, ref }: {
   editor: Editor; enabled: boolean; owner: string; children: ReactNode; ref: Ref<DocumentToolsHandle>;
 }) {
+  const [columnWidth, setColumnWidth] = useState("");
+  const [columnIndex, setColumnIndex] = useState(0);
+  const [mergedColumn, setMergedColumn] = useState(false);
   const [target, setTarget] = useState<Target | null>(null);
   const state = useEditorState({ editor, selector: ({ editor: e }) => ({ image: e.isActive("image"), table: e.isActive("table"), attrs: e.getAttributes("image"), from: e.state.selection.from }) });
-  if (target && (!enabled || target.kind === "image" && !state.image || target.kind === "table" && !state.table)) setTarget(null);
+  if (target && (!enabled || target.kind === "image" && !state.image || (target.kind === "table" || target.kind === "column") && !state.table)) setTarget(null);
   const close = () => { setTarget(null); if (!editor.isDestroyed && enabled) editor.commands.focus(); };
   const currentDOM = () => editor.view.nodeDOM(editor.state.selection.from);
   const openTable = (anchor?: HTMLElement) => { if (enabled && editor.isActive("table")) setTarget({ kind: "table", anchor: anchor ?? editor.view.domAtPos(editor.state.selection.from).node.parentElement ?? editor.view.dom }); };
@@ -63,6 +67,13 @@ export default function DocumentTools({ editor, enabled, owner, children, ref }:
     {children}
     <EditorMenu owner={owner} label="Table actions" open={enabled && target?.kind === "table"} onClose={close}
       anchorEl={target?.anchor} anchorReference={target?.point ? "anchorPosition" : "anchorEl"} anchorPosition={target?.point}>
+      <MenuItem disabled={!state.table} onClick={() => {
+        const column = activeTableColumn(editor);
+        if (!column) return;
+        setColumnWidth(String(column.widths[column.column])); setColumnIndex(column.column); setMergedColumn(column.colspan > 1);
+        setTarget(current => current ? {...current,kind:"column"} : null);
+      }}><ListItemText>Column width...</ListItemText></MenuItem>
+      <Divider />
       {tableActions.flatMap(action => [
         ...(action.divider ? [<Divider key={`${action.label}-divider`} />] : []),
         <MenuItem key={action.label} disabled={action.disabled || !editor.isActive("table")} onClick={() => { setTarget(null); action.run(); }} sx={action.danger ? { color: "#b42318" } : undefined}>
@@ -70,9 +81,26 @@ export default function DocumentTools({ editor, enabled, owner, children, ref }:
         </MenuItem>,
       ])}
     </EditorMenu>
+    <EditorPopover owner={owner} label="Column width" open={enabled && target?.kind === "column" && state.table} onClose={close}
+      anchorEl={target?.anchor} anchorReference={target?.point ? "anchorPosition" : "anchorEl"} anchorPosition={target?.point}
+      anchorOrigin={{vertical:"bottom",horizontal:"left"}}>
+      <form className="rich-text-options-panel" onSubmit={event => {
+        event.preventDefault();
+        if (setTableColumnWidth(editor, Number(columnWidth))) close();
+      }}>
+        <strong>Column width</strong>
+        <label>Column {columnIndex + 1} width (px)<input autoFocus aria-label="Column width (px)" aria-describedby={`${owner}-column-help`}
+          type="number" min={MIN_COLUMN_WIDTH} max={MAX_COLUMN_WIDTH} step="1" value={columnWidth} onChange={event => setColumnWidth(event.target.value)} /></label>
+        <small id={`${owner}-column-help`}>{mergedColumn ? "Adjusts the first column of this merged cell. " : ""}Other columns keep their widths. Wide tables scroll horizontally.</small>
+        <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
+          <Button size="small" onClick={close}>Cancel</Button>
+          <Button size="small" variant="contained" type="submit" disabled={!columnWidth || !Number.isInteger(Number(columnWidth)) || Number(columnWidth) < MIN_COLUMN_WIDTH || Number(columnWidth) > MAX_COLUMN_WIDTH}>Apply</Button>
+        </div>
+      </form>
+    </EditorPopover>
     <Popper open={enabled && state.image && !!imageAnchor && !target} anchorEl={imageAnchor} placement="top-start" popperOptions={{ strategy: "fixed" }}
       modifiers={[{ name: "offset", options: { offset: [0, 8] } }, { name: "preventOverflow", options: { padding: 8 } }]}
-      className="rich-text-image-bubble" sx={{ zIndex: 1200 }}>
+      className="rich-text-image-bubble" sx={{ zIndex: theme => theme.zIndex.modal + 1 }}>
       <Paper className="rich-text-popup rich-text-image-actions" {...{ "data-rich-text-owner": owner }} elevation={3} role="toolbar" aria-label="Image actions">
         <button type="button" aria-label="Image options" title="Image options" onMouseDown={event => event.preventDefault()} onClick={event => openImage(event.currentTarget)}><SettingsOutlined fontSize="small" /></button>
         <button type="button" aria-label="Image original width" title="Original width" onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().updateAttributes("image", { width: null, height: null }).run()}><AspectRatio fontSize="small" /></button>

@@ -9,12 +9,13 @@ import { createAsyncAutosaver, type SaveStatus } from "@/storage/asyncAutosave";
 import { createProject, getProject, getAssets, addAssets, listAssets, saveProject } from "@/storage/repository";
 import { downloadBlob, exportProjectFile, importProjectFile } from "@/storage/projectArchive";
 import { prepareAsset } from "@/storage/media";
-import { projectFilesContext } from "@/storage/runtimeContext";
+import { projectFilesContext, type AssetEditorOrigin } from "@/storage/runtimeContext";
 import type { AssetInfo, ProjectDocument, ProjectSession, StoredAsset, StoredProject } from "@/storage/types";
 import shapeMap from "@/map/shape-map";
 import OpenProjectDialog from "@/components/Settings/OpenProjectDialog";
 import AssetsDialog from "./AssetsDialog";
 import { flushPendingEdits } from "@/storage/pendingEdits";
+import FocusedAssetEditor from "./FocusedAssetEditor";
 import getNewProject from "@/base/project";
 import getNewChart from "@/base/chart";
 
@@ -29,6 +30,35 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
   const [session, setSession] = useState<ProjectSession | null>(null);
   const [pickerOpen, setPickerOpen] = useState(initialPicker);
   const [assetsOpen, setAssetsOpen] = useState(false);
+  const [focusedAsset, setFocusedAsset] = useState<{id:string;projectId:string;origin:AssetEditorOrigin;nodeId?:string} | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const openAssetEditor = (id:string, origin:AssetEditorOrigin = "canvas", nodeId?:string) => {
+    flushPendingEdits();
+    const asset = store.getState().chart.contentAssets.find(asset => asset.id === id);
+    if (!asset || !["richText", "code"].includes(asset.kind)) return;
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    returnFocus.current?.blur();
+    setAssetsOpen(false);
+    setFocusedAsset({id, projectId:store.getState().project.id, origin, nodeId});
+  };
+  const closeAssetEditor = (place = false) => {
+    flushPendingEdits();
+    dispatch(setActiveKeyboardScope(null));
+    setFocusedAsset(null);
+    if (focusedAsset?.origin === "assets" && !place) setAssetsOpen(true);
+    requestAnimationFrame(() => {
+      if (focusedAsset?.origin === "assets" && !place) {
+        document.querySelector<HTMLElement>(`[data-content-asset="${CSS.escape(focusedAsset.id)}"] button`)?.focus();
+      } else if (focusedAsset?.origin === "sidebar" && !place) {
+        const row=document.querySelector<HTMLElement>(`[data-sidebar-asset="content:${CSS.escape(focusedAsset.id)}"] button`);
+        (row ?? document.querySelector<HTMLElement>('[data-assets-sidebar] input'))?.focus({preventScroll:true});
+      } else if (returnFocus.current?.isConnected && returnFocus.current.closest(".react-flow")) returnFocus.current.focus();
+      else {
+        const node = store.getState().chart.present.nodes.find(node => focusedAsset?.nodeId ? node.id === focusedAsset.nodeId : node.data.contentAssetId === focusedAsset?.id);
+        if (node) document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(node.id)}"] .editor-drag-handle`)?.focus();
+      }
+    });
+  };
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   const [busy, setBusy] = useState("");
   const operation = useRef(false);
@@ -86,6 +116,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
     dispatch(setActiveKeyboardScope(null));
     dispatch(setEnteredGroup(null));
     dispatch(setToolMode("select"));
+    setFocusedAsset(null);
     setSession({ id: record.id, revision: record.revision });
     setAssets(files); setPickerOpen(false); setAssetsOpen(false); setError("");
     try { localStorage.setItem("dinogram.recentProject", record.id); } catch { /* Preferences are optional. */ }
@@ -100,6 +131,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
   };
   const closeProject = async () => {
     await flush();
+    setFocusedAsset(null);
     setSession(null);
     dispatch(updateProject(getNewProject("")));
     dispatch(loadChart(getNewChart()));
@@ -128,10 +160,11 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
   };
 
   return <projectFilesContext.Provider value={{ active: !!session, busy, error, saveStatus, assets, pickerOpen, setPickerOpen,
-    setAssetsOpen, clearError: () => setError(""), reportError, run, openProject, closeProject, exportProject, importProject, importAssets,
+    setAssetsOpen, openAssetEditor, clearError: () => setError(""), reportError, run, openProject, closeProject, exportProject, importProject, importAssets,
     retry: () => { setError(""); void flush().catch(reportError); } }}>
-    {children}
+    <div inert={!!focusedAsset} style={{display:"contents"}}>{children}</div>
     <OpenProjectDialog open={pickerOpen} onClose={session ? () => setPickerOpen(false) : undefined} />
+    {focusedAsset && focusedAsset.projectId === project.id && <FocusedAssetEditor key={`${project.id}:${focusedAsset.id}`} assetId={focusedAsset.id} origin={focusedAsset.origin} onBack={closeAssetEditor} />}
     <AssetsDialog open={assetsOpen} onClose={() => setAssetsOpen(false)} />
     <Snackbar open={!!error} onClose={() => setError("")}><Alert severity="error" onClose={() => setError("")}
       action={saveStatus === "error" ? <Button color="inherit" onClick={() => { void flush().catch(reportError); }}>Retry save</Button> : undefined}>{error}</Alert></Snackbar>

@@ -206,7 +206,7 @@ function Chart() {
           lastTap.current=null;ignoreDoubleUntil.current=Date.now()+500;
           const node=nodes.find(n=>n.id===target);
           if(node?.type==="group"){event.preventDefault();event.stopPropagation();enterGroup(target,raw);}
-          else if(node?.type==="richText"&&!node.data.locked){event.preventDefault();event.stopPropagation();document.querySelector(`[data-rich-text-node="${CSS.escape(target)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));}
+          else if(node && ["richText","code"].includes(node.type)&&!node.data.locked){event.preventDefault();event.stopPropagation();document.querySelector(`[data-editor-node="${CSS.escape(target)}"]`)?.dispatchEvent(new CustomEvent("dinogram-edit"));}
         }}
         onPointerDownCapture={event => {
           if(event.pointerType==="touch")touchStart.current={x:event.clientX,y:event.clientY};

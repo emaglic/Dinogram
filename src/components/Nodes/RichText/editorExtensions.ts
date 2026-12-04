@@ -2,7 +2,7 @@ import { Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { LineHeight, TextStyle, TextStyleKit } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
-import { TableKit } from "@tiptap/extension-table";
+import { TableKit, TableView } from "@tiptap/extension-table";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
@@ -10,6 +10,15 @@ import Image from "@tiptap/extension-image";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import ProjectImageView from "./ProjectImage";
 import { columnResizing } from "@tiptap/pm/tables";
+
+// Tiptap leaves a previous <col> width in place when an undo restores an
+// unspecified width. Clear it before the standard view applies current attrs.
+class DocumentTableView extends TableView {
+  update(node: Parameters<TableView["update"]>[0]) {
+    this.colgroup.querySelectorAll("col").forEach(column => { column.style.width = ""; });
+    return super.update(node);
+  }
+}
 
 const ProjectImage = Image.extend({
   addNodeView() { return ReactNodeViewRenderer(ProjectImageView); },
@@ -63,7 +72,7 @@ export const richTextExtensions = [
   LegacyTextStyle,
   TextAlign.configure({ types: ["heading", "paragraph"] }),
   CanvasTableResize,
-  TableKit.configure({ table: { resizable: false } }),
+  TableKit.configure({ table: { resizable: false, View: DocumentTableView } }),
   TaskList,
   TaskItem.configure({ nested: true }),
   Subscript,

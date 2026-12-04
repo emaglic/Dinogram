@@ -404,3 +404,35 @@ test('linked media shares its source while file replacement detaches only that p
   assert.notEqual(state.present.nodes.find(n=>n.id==='link-one').data.contentAssetId,assetId);
   assert.equal(state.present.nodes.find(n=>n.id==='link-two').data.image.src,'https://example.com/b.png');
 });
+
+
+test('asset-only creation and naming do not create placements or canvas undo steps', () => {
+  let state = reduce(undefined, actions.loadChart({nodes:[],edges:[],timestamp:1}));
+  const asset = {id:'standalone-document',name:'Untitled document',kind:'richText',content:'',defaults:{width:640,height:360,data:{}}};
+  state = reduce(state, actions.addContentAsset(asset));
+  state = reduce(state, actions.addContentAsset({...asset,content:'must not overwrite'}));
+  assert.equal(state.contentAssets.length,1);
+  state = reduce(state, actions.renameContentAsset({id:asset.id,name:'  Research draft  '}));
+  state = reduce(state, actions.renameContentAsset({id:asset.id,name:'  '}));
+  state = reduce(state, actions.updateContentAsset({id:asset.id,content:'<p>Written off canvas</p>'}));
+  assert.equal(state.contentAssets[0].name,'Research draft');
+  assert.deepEqual(state.present.nodes,[]);
+  assert.equal(state.history.length,0);
+  state = reduce(state, actions.undoContentAsset(asset.id));
+  assert.equal(state.contentAssets[0].content,'');
+  assert.equal(state.contentAssets[0].name,'Research draft');
+  state = reduce(state, actions.redoContentAsset(asset.id));
+  assert.equal(state.contentAssets[0].content,'<p>Written off canvas</p>');
+});
+
+test('asset title and content changes preserve every placement layout and local label', () => {
+  let state=fresh(); const first=state.present.nodes.find(node=>node.type==='richText');
+  state=reduce(state,actions.createNode({...first,id:'focused-copy',width:777,position:{x:800,y:300},data:{...first.data,label:'Local canvas label'}}));
+  const before=state.present.nodes.map(node=>({...node,data:{...node.data,content:undefined}}));
+  const historyCount=state.history.length;
+  state=reduce(state,actions.renameContentAsset({id:first.data.contentAssetId,name:'Canonical document title'}));
+  state=reduce(state,actions.updateContentAsset({id:first.data.contentAssetId,content:'<p>Focused view edit</p>'}));
+  assert.deepEqual(state.present.nodes.map(node=>({...node,data:{...node.data,content:undefined}})),before);
+  assert.equal(state.history.length,historyCount);
+  assert.ok(state.present.nodes.filter(node=>node.data.contentAssetId===first.data.contentAssetId).every(node=>node.data.content==='<p>Focused view edit</p>'));
+});

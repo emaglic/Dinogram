@@ -1,6 +1,6 @@
 import type { RootState } from "@/state/store";
 import { flushPendingEdits } from "@/storage/pendingEdits";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import BaseNode from "@/components/Nodes/BaseNode";
 import { Box } from "@mui/material";
 import hexToRgba from "@/utils/hexToRgba";
@@ -9,9 +9,10 @@ import Styles from "./index.style";
 import Editor, { type OnMount, type OnChange } from "@monaco-editor/react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import useDebouncedCallback from "@/hooks/useDebouncedCallback";
-import { updateNodeDataWithoutHistory, updateContentAsset, undoContentAsset, redoContentAsset } from "@/state/Chart/chartSlice";
+import { selectNodes, updateNodeDataWithoutHistory, updateContentAsset, undoContentAsset, redoContentAsset } from "@/state/Chart/chartSlice";
 import {
   selectIsDragging,
+  selectEnteredGroup,
   setActiveKeyboardScope,
 } from "@/state/Settings/settingsSlice";
 import EmbeddedEditorFrame from "../EmbeddedEditorFrame";
@@ -47,42 +48,84 @@ interface CodeNodeProps {
   };
 }
 
-const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
+const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => (
+  <BaseNode id={id} type={type} data={data} label={data.label} selected={selected} minWidth={minWidth} minHeight={minHeight}>
+    <CodeEditor id={id} data={data} selected={selected} />
+  </BaseNode>
+);
+
+export const CodeEditor = ({ id, selected = false, data, focused = false }: Pick<CodeNodeProps, "id" | "selected" | "data"> & { focused?: boolean }) => {
   const theme = useTheme();
   const styles = Styles(theme);
 
   const dispatch = useDispatch();
   const store=useStore<RootState>();
+  const projectId=useSelector((state:RootState)=>state.project.id);
   const contentAssetId=(data as typeof data & {contentAssetId?:string}).contentAssetId;
   const assetUndo=(redo=false)=>{if(!contentAssetId)return;flushPendingEdits();dispatch(redo?redoContentAsset(contentAssetId):undoContentAsset(contentAssetId));};
 
   const isDragging = useSelector(selectIsDragging);
+  const enteredGroup = useSelector(selectEnteredGroup);
+  const nodes = useSelector(selectNodes);
+  const currentNode = nodes.find(node => node.id === id);
+  const eligible = focused || selected && !data.locked && data.visible && (currentNode?.parentId ?? null) === enteredGroup;
+  const frame = useRef<HTMLDivElement>(null);
 
   const pendingValue=useRef<string|null>(null);
   const applyingShared=useRef(false);
   const ref = useRef<Parameters<OnMount>[0] | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(focused);
   const [value, setValue] = useState(data?.code.value || "");
   const [previousCode, setPreviousCode] = useState(data.code.value);
   if (data.code.value !== previousCode) {
     setPreviousCode(data.code.value);
     setValue(data.code.value);
   }
-  if (!selected && isEditing) setIsEditing(false);
+  if (!eligible && isEditing) setIsEditing(false);
 
-  const saveCode = useDebouncedCallback((value: string) => {
+  const commitCode = (value: string) => {
+    if (store.getState().project.id !== projectId) return;
     pendingValue.current=null;
     if (value !== data.code.value) {
       if(contentAssetId)dispatch(updateContentAsset({id:contentAssetId,content:value}));
       else dispatch(updateNodeDataWithoutHistory({ id, data: { code: { ...data.code, value } } }));
     }
-  });
-
-  const stopEditing = () => {
-    flushPendingEdits();
-    setIsEditing(false);
-    dispatch(setActiveKeyboardScope(null));
   };
+  const saveCode = useDebouncedCallback(commitCode);
+  useEffect(() => {
+    if (focused) return () => { dispatch(setActiveKeyboardScope(null)); };
+  }, [dispatch, focused]);
+
+  const stopEditing = useCallback(() => {
+    flushPendingEdits();
+    if (!focused) { setIsEditing(false); dispatch(setActiveKeyboardScope(null)); }
+  }, [dispatch, focused]);
+  const startEditing = useCallback((coords?: {left:number;top:number}) => {
+    const editor = ref.current;
+    if (!eligible || !editor) return;
+    editor.updateOptions({readOnly:false, domReadOnly:false});
+    const hit = coords ? editor.getTargetAtClientPoint(coords.left, coords.top) : null;
+    if (hit?.position) editor.setPosition(hit.position);
+    setIsEditing(true); dispatch(setActiveKeyboardScope("code"));
+    requestAnimationFrame(() => { if (!editor.getRawOptions().readOnly) editor.focus(); });
+  }, [dispatch, eligible]);
+  useEffect(() => {
+    if (isEditing && eligible) return;
+    flushPendingEdits();
+    if (ref.current?.hasWidgetFocus()) {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      dispatch(setActiveKeyboardScope(null));
+    }
+  }, [isEditing, eligible, dispatch]);
+  useEffect(() => {
+    if (!isEditing || focused) return;
+    const outside = (event:PointerEvent) => {
+      if (!(event.target instanceof Element) || frame.current?.contains(event.target) || event.target.closest(".application-menu-paper,[role=menubar]")) return;
+      stopEditing();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [isEditing, focused, stopEditing]);
 
   const handleEditorDidMount: OnMount = (editor, monaco) => {
     ref.current = editor;
@@ -98,58 +141,49 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
     }
 
     editor.onDidFocusEditorText(() => {
-      setIsEditing(true);
-      dispatch(setActiveKeyboardScope("code"));
+      if (!editor.getOption(monaco.editor.EditorOption.readOnly)) dispatch(setActiveKeyboardScope("code"));
     });
 
-    editor.onDidBlurEditorText(() => {
+    editor.onDidBlurEditorWidget(() => {
       stopEditing();
     });
+    if (focused) editor.focus();
   };
 
   const handleEditorChange:OnChange = (newValue,event) => {
     if(applyingShared.current)return;
     if(contentAssetId&&(event.isUndoing||event.isRedoing)){
       assetUndo(event.isRedoing);
-      const code=store.getState().chart.present.nodes.find(n=>n.id===id)?.data.code as {value?:string}|undefined;
-      const canonical=code?.value??"";
+      const canonical=store.getState().chart.contentAssets.find(asset=>asset.id===contentAssetId)?.content??"";
       applyingShared.current=true;ref.current?.setValue(canonical);applyingShared.current=false;setValue(canonical);return;
     }
     const nextValue = newValue || "";
     setValue(nextValue);
-    pendingValue.current=nextValue;saveCode(nextValue);
+    pendingValue.current=nextValue;
+    if (focused) commitCode(nextValue); else saveCode(nextValue);
   };
 
   return (
-    <BaseNode
-      id={id}
-      type={type}
-      data={data}
-      label={data.label}
-      selected={selected}
-      minWidth={minWidth}
-      minHeight={minHeight}
-    >
       <EmbeddedEditorFrame
-        directEditing
+        editorId={id}
         editTooltip="Edit code"
         isDragging={isDragging}
         isEditing={isEditing}
         keyboardScope="code"
-        selected={selected}
-        onStartEditing={() => {}}
+        selected={eligible}
+        onStartEditing={startEditing}
         sx={{
-          ...styles.container,
-          border: `${data.stroke.width}px solid ${hexToRgba(
+          ...(focused ? {} : styles.container),
+          border: focused ? undefined : `${data.stroke.width}px solid ${hexToRgba(
             data.stroke.color,
             data.stroke.opacity / 100
           )}`,
         }}
       >
-        <Box
+        <Box ref={frame}
           onKeyDownCapture={event => {
             if(contentAssetId&&(event.ctrlKey||event.metaKey)&&!event.altKey&&["z","y"].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();assetUndo(event.key.toLowerCase()==="y"||event.shiftKey);return;}
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); stopEditing(); }
+            if (!focused && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); stopEditing(); }
           }}
           sx={{
             width: "100%",
@@ -162,19 +196,21 @@ const CodeNode = ({ id, selected = false, type, data }: CodeNodeProps) => {
             onMount={handleEditorDidMount}
             height="100%"
             width="100%"
-            key={data.code.language || "plaintext"}
-            defaultLanguage={data.code.language || "plaintext"}
+            language={data.code.language || "plaintext"}
             value={value}
             theme={theme.palette.mode === "dark" ? "vs-dark" : "vs-light"}
             options={{
-              readOnly: data.locked,
-              domReadOnly: data.locked,
+              automaticLayout: true,
+              minimap: { enabled: !focused },
+              padding: { top: focused ? 24 : 0, bottom: focused ? 24 : 0 },
+              scrollBeyondLastLine: false,
+              readOnly: !isEditing || !eligible,
+              domReadOnly: !isEditing || !eligible,
             }}
             onChange={handleEditorChange}
           />
         </Box>
       </EmbeddedEditorFrame>
-    </BaseNode>
   );
 };
 

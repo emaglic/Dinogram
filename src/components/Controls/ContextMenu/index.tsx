@@ -2,6 +2,7 @@ import MenuList from "@mui/material/MenuList";
 import MenuItem from "@mui/material/MenuItem";
 import ListItemText from "@mui/material/ListItemText";
 import ListItemIcon from "@mui/material/ListItemIcon";
+import OpenInFull from "@mui/icons-material/OpenInFull";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ControlPointDuplicateIcon from "@mui/icons-material/ControlPointDuplicate";
 import ContentCopy from "@mui/icons-material/ContentCopy";
@@ -106,6 +107,10 @@ const ContextMenu = ({ position, handleClose, payload }: {
       }
     >
       <MenuList>
+        {mediaTarget?.data.contentAssetId && ["richText", "code"].includes(mediaTarget.type) && <MenuItem disabled={!files.active || !!files.busy || mediaTarget.data.locked || !mediaTarget.data.visible}
+          onClick={() => { handleClose(); files.openAssetEditor(mediaTarget.data.contentAssetId!, "canvas", mediaTarget.id); }}>
+          <ListItemIcon><OpenInFull fontSize="small" /></ListItemIcon><ListItemText>Open in editor</ListItemText>
+        </MenuItem>}
         {mediaTarget && targetKind && <MenuItem disabled={!files.active || !!files.busy || mediaTarget.data.locked || !mediaTarget.data.visible}
           onClick={() => {
             const id = mediaTarget.id, kind = targetKind, projectId = store.getState().project.id;

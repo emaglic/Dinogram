@@ -534,6 +534,15 @@ const chartSlice = createSlice({
   name: "chart",
   initialState,
   reducers: {
+    addContentAsset: (state, action: PayloadAction<ContentAsset>) => {
+      if (state.contentAssets.some(asset => asset.id === action.payload.id)) return;
+      state.contentAssets.push(action.payload);
+    },
+    renameContentAsset: (state, action: PayloadAction<{id:string;name:string}>) => {
+      const asset = state.contentAssets.find(asset => asset.id === action.payload.id);
+      const name = action.payload.name.trim().slice(0,200);
+      if (asset && name) asset.name = name;
+    },
     updateContentAsset:(state,action:PayloadAction<{id:string;content:string;language?:string}>)=>{
       const asset=state.contentAssets.find(a=>a.id===action.payload.id);if(!asset)return;
       const body={content:action.payload.content,...(asset.kind==="code"?{language:action.payload.language??asset.language}: {})};
@@ -1251,7 +1260,7 @@ const chartSlice = createSlice({
 });
 
 export const {
-  updateContentAsset, undoContentAsset, redoContentAsset,
+  addContentAsset, renameContentAsset, updateContentAsset, undoContentAsset, redoContentAsset,
   onNodesChange,
   onSelectNode,
   selectNodeIds,

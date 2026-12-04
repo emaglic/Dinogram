@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Box, Tab, Tabs, Tooltip } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import Styles from "./index.style";
 
 interface AutoTabsProps {
+  ariaLabel?: string;
   tabs: { label: string; icon?: React.ElementType; component: React.ReactNode }[];
   iconOnly?: boolean;
   defaultTab?: number;
 }
 
-const AutoTabs = ({ tabs, iconOnly, defaultTab }: AutoTabsProps) => {
+const AutoTabs = ({ tabs, iconOnly, defaultTab, ariaLabel = "Sidebar tabs" }: AutoTabsProps) => {
+  const id=useId();
   const theme = useTheme();
   const styles = Styles(theme);
   const [tabSelected, setTabSelected] = useState(defaultTab || 0);
@@ -19,16 +21,19 @@ const AutoTabs = ({ tabs, iconOnly, defaultTab }: AutoTabsProps) => {
   };
 
   return (
-    <>
+    <Box sx={{height:"100%",display:"flex",flexDirection:"column",minHeight:0}}>
       <Tabs
         sx={styles.tabContainer}
         value={tabSelected}
         onChange={handleChange}
-        aria-label="basic tabs example"
+        aria-label={ariaLabel}
+        variant="fullWidth"
       >
-        {tabs.map((tab) => (
+        {tabs.map((tab,index) => (
           <Tooltip title={tab.label} key={tab.label} placement="top" arrow>
             <Tab
+              id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-label={tab.label}
+              sx={{minWidth:0,px:1}}
               icon={tab.icon ? <tab.icon /> : undefined}
               label={iconOnly && tab.icon ? "" : tab.label}
             />
@@ -38,7 +43,8 @@ const AutoTabs = ({ tabs, iconOnly, defaultTab }: AutoTabsProps) => {
       <>
         {tabs.map((tab, index) => (
           <Box
-            sx={styles.tabContentContainer}
+            sx={{...styles.tabContentContainer,display:tabSelected===index?"block":"none"}}
+            role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`}
             key={tab.label}
             hidden={tabSelected !== index}
           >
@@ -46,7 +52,7 @@ const AutoTabs = ({ tabs, iconOnly, defaultTab }: AutoTabsProps) => {
           </Box>
         ))}
       </>
-    </>
+    </Box>
   );
 };
 

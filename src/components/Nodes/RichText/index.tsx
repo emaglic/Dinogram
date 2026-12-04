@@ -21,17 +21,25 @@ import { registerEditorHistory } from "@/utils/editorHistory";
 type Props = CanvasNodeProps<ReturnType<typeof factory>["data"]>;
 
 export default function RichTextNode({ selected = false, type, data, id }: Props) {
+  return <BaseNode id={id} type={type} data={data} label={data.label} selected={selected} minWidth={200} minHeight={200}>
+    <RichTextEditor id={id} data={data} selected={selected} />
+  </BaseNode>;
+}
+
+export function RichTextEditor({ selected = false, data, id, focused = false }: Pick<Props, "id" | "selected"> & {
+  data: Props["data"] & { contentAssetId?: string }; focused?: boolean;
+}) {
   const dispatch = useDispatch();
   const files = useProjectFiles();
   const store = useStore<RootState>();
   const isDragging = useSelector(selectIsDragging);
   const projectId=useSelector((state:RootState)=>state.project.id);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(focused);
   const enteredGroup = useSelector(selectEnteredGroup);
   const nodes = useSelector(selectNodes);
   const currentNode = nodes.find(node=>node.id===id);
-  const eligible = selected && !data.locked && !!data.visible && (currentNode?.parentId ?? null) === enteredGroup;
-  const contentAssetId=currentNode?.data.contentAssetId;
+  const eligible = focused || selected && !data.locked && !!data.visible && (currentNode?.parentId ?? null) === enteredGroup;
+  const contentAssetId=data.contentAssetId ?? currentNode?.data.contentAssetId;
   const contentHistory=useSelector(selectContentHistory);
   const frame = useRef<HTMLDivElement>(null);
   // Edit ownership is transient and belongs to one selected, accessible document.
@@ -60,14 +68,15 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
       if (!transaction.docChanged) return;
       pendingHtml.current = current.getHTML();
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(flush, 250);
+      if (focused) flush();
+      else saveTimer.current = window.setTimeout(flush, 250);
     },
     onBlur: flush,
   });
 
   const stopEditing = useCallback(() => {
-    flush(); setIsEditing(false); dispatch(setActiveKeyboardScope(null));
-  }, [dispatch, flush]);
+    flush(); if (!focused) { setIsEditing(false); dispatch(setActiveKeyboardScope(null)); }
+  }, [dispatch, flush, focused]);
 
   useEffect(() => {
     editor?.setEditable(isEditing && eligible, false);
@@ -77,6 +86,11 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
       if (editor?.isFocused) { editor.commands.blur(); dispatch(setActiveKeyboardScope(null)); }
     }
   }, [editor, isEditing, eligible, flush, dispatch]);
+  useEffect(() => {
+    if (!focused || !editor) return;
+    editor.commands.focus();
+    return () => { dispatch(setActiveKeyboardScope(null)); };
+  }, [focused, editor, dispatch]);
   const startEditing = useCallback((coords?: {left:number;top:number}) => {
     if (!eligible || !editor) return;
     editor.setEditable(true, false); setIsEditing(true); dispatch(setActiveKeyboardScope("richText"));
@@ -90,7 +104,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
     return ()=>element.removeEventListener("dinogram-edit",start);
   },[startEditing]);
   useEffect(()=>{
-    if(!isEditing)return;
+    if(!isEditing || focused)return;
     const outside=(event:PointerEvent)=>{
       const target=event.target;
       if(!(target instanceof Element)||frame.current?.contains(target)||target.closest(`[data-rich-text-owner="${id}"],.application-menu-paper,[role="menubar"]`))return;
@@ -98,7 +112,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
     };
     document.addEventListener("pointerdown",outside,true);
     return ()=>document.removeEventListener("pointerdown",outside,true);
-  },[isEditing,id,stopEditing]);
+  },[isEditing,id,stopEditing,focused]);
   useEffect(() => {
     if (!editor || pendingHtml.current !== null || data.content === lastInput.current) return;
     const {from,to}=editor.state.selection;
@@ -139,7 +153,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
       const assets = await files.importAssets(picked);
       if (assets.some(asset => asset.kind !== "image")) throw new Error("Use a supported image format such as PNG, JPEG, GIF or WebP. Other files remain in Assets.");
       const state = store.getState(), target = selectNodes(state).find(node => node.id === id);
-      if (editor.isDestroyed || state.project.id !== projectId || !target || target.data.locked || !target.data.visible) {
+      if (editor.isDestroyed || state.project.id !== projectId || (focused ? !state.chart.contentAssets.some(asset => asset.id === contentAssetId) : !target || target.data.locked || !target.data.visible)) {
         throw new Error("The document changed while importing. The images remain in the original project's Assets.");
       }
       const selection = bookmark.resolve(editor.state.doc);
@@ -151,12 +165,11 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
 
 
   return (
-    <BaseNode id={id} type={type} data={data} label={data.label} selected={selected} minWidth={200} minHeight={200}>
-      <EmbeddedEditorFrame editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
-        keyboardScope="richText" selected={eligible} onStartEditing={() => startEditing()}
+    <EmbeddedEditorFrame editorId={id} editTooltip="Edit text" isDragging={isDragging} isEditing={isEditing}
+        keyboardScope="richText" selected={eligible} onStartEditing={startEditing}
         sx={{ backgroundColor: "#fff", boxSizing: "border-box", width: "100%", height: "100%", overflowY: "auto", position: "relative" }}>
         <div ref={frame} data-rich-text-node={id} data-editing={isEditing ? "true" : "false"} title={!isEditing ? "Double-click to edit text" : undefined}
-          className={`rich-text-frame nodrag nopan nowheel${isEditing ? " is-editing" : ""}`}
+          className={`rich-text-frame nodrag nopan nowheel${isEditing ? " is-editing" : ""}${focused ? " focused-rich-text" : ""}`}
           onPointerDownCapture={event => {
             if (!isEditing && event.button===0) event.preventDefault();
           }}
@@ -176,7 +189,7 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
           onKeyDownCapture={(event) => {
             if (event.target instanceof Element && event.target.closest(".rich-text-popup")) return;
             if(contentAssetId&&(event.ctrlKey||event.metaKey)&&!event.altKey&&["z","y"].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();assetUndo(event.key.toLowerCase()==="y"||event.shiftKey);return;}
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stopEditing(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
+            if (!focused && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); stopEditing(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }
           }}
           onBeforeInputCapture={event=>{
             const inputType=(event.nativeEvent as InputEvent).inputType;
@@ -201,6 +214,5 @@ export default function RichTextNode({ selected = false, type, data, id }: Props
           {editor ? <DocumentTools ref={documentTools} editor={editor} enabled={isEditing} owner={id}><EditorContent editor={editor} /></DocumentTools> : null}
         </div>
       </EmbeddedEditorFrame>
-    </BaseNode>
   );
 }

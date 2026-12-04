@@ -2,6 +2,8 @@ import { createContext } from "react";
 import type { AssetInfo, StoredProject } from "./types";
 import type { SaveStatus } from "./asyncAutosave";
 
+export type AssetEditorOrigin = "assets" | "sidebar" | "canvas";
+
 export interface ProjectFilesContext {
   active: boolean;
   busy: string;
@@ -10,6 +12,7 @@ export interface ProjectFilesContext {
   assets: AssetInfo[];
   pickerOpen: boolean;
   setPickerOpen: (value: boolean) => void;
+  openAssetEditor: (id: string, origin?: AssetEditorOrigin, nodeId?: string) => void;
   setAssetsOpen: (value: boolean) => void;
   clearError: () => void;
   reportError: (error: unknown) => void;
