@@ -18,6 +18,7 @@ import { flushPendingEdits } from "@/storage/pendingEdits";
 import FocusedAssetEditor from "./FocusedAssetEditor";
 import getNewProject from "@/base/project";
 import getNewChart from "@/base/chart";
+import {mediaSource} from '@/utils/mediaTarget';
 
 interface Snapshot extends ProjectDocument { session: ProjectSession }
 const message = (error: unknown) => error instanceof Error ? error.message : "The operation could not be completed. Your open project has been kept.";
@@ -56,8 +57,9 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
         (row ?? sidebar?.querySelector<HTMLElement>('[data-assets-sidebar] input'))?.focus({preventScroll:true});
       } else if (place && activeAssetId) {
         const nodes=store.getState().chart.present.nodes;
-        const node=nodes.find(n=>n.selected&&n.data.contentAssetId===activeAssetId) ?? nodes.find(n=>n.data.contentAssetId===activeAssetId);
-        if(node)document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(node.id)}"] .editor-drag-handle`)?.focus();
+        const matches=(n:typeof nodes[number])=>n.data.contentAssetId===activeAssetId||mediaSource(n)?.assetId===activeAssetId;
+        const node=nodes.find(n=>n.selected&&matches(n)) ?? nodes.find(matches);
+        if(node){const element=document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);(element?.querySelector<HTMLElement>('.editor-drag-handle')??element)?.focus();}
       } else if (returnFocus.current?.isConnected && returnFocus.current.closest(".react-flow")) returnFocus.current.focus();
       else {
         const node = store.getState().chart.present.nodes.find(node => focusedAsset?.nodeId ? node.id === focusedAsset.nodeId : node.data.contentAssetId === focusedAsset?.id);
