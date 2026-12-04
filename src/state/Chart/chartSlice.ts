@@ -1,5 +1,5 @@
 import { flushPendingEdits } from "@/storage/pendingEdits";
-import { reconcileContent, assetBody, type ContentAsset, type ContentHistory } from "@/storage/contentLibrary";
+import { reconcileContent, assetBody, withContentBody, type ContentAsset, type ContentHistory } from "@/storage/contentLibrary";
 import { canGroup, reparentNode, treeOrder } from "@/utils/groupHierarchy";
 import { identity, multiply, translate, withMatrix, worldMatrices, selectionRoots } from "@/utils/affine";
 import {
@@ -544,25 +544,39 @@ const chartSlice = createSlice({
       const name = action.payload.name.trim().slice(0,200);
       if (asset && name) asset.name = name;
     },
+    updateDrawingAssetBackground: (state, action: PayloadAction<{id:string;backgroundColor?:string;displayBackgroundColor?:boolean}>) => {
+      const asset=state.contentAssets.find(asset=>asset.id===action.payload.id);
+      if(!asset||asset.kind!=="drawing")return;
+      const previous=asset.defaults.data.drawing as {backgroundColor?:string;displayBackgroundColor?:boolean}|undefined;
+      const backgroundColor=action.payload.backgroundColor??previous?.backgroundColor??"#ffffff";
+      const displayBackgroundColor=action.payload.displayBackgroundColor??previous?.displayBackgroundColor??true;
+      if(!/^#[0-9a-f]{6}$/i.test(backgroundColor))return;
+      if(previous?.backgroundColor===backgroundColor&&previous?.displayBackgroundColor===displayBackgroundColor)return;
+      let history=state.contentHistory.find(h=>h.id===asset.id);
+      if(!history){history={id:asset.id,past:[],future:[],lastEdit:0};state.contentHistory.push(history);}
+      history.past=[...history.past,assetBody(asset)].slice(-100);history.future=[];history.lastEdit=Date.now();
+      Object.assign(asset,withContentBody(asset,{...assetBody(asset),drawingBackground:{backgroundColor,displayBackgroundColor}}));
+      state.present.timestamp=Date.now();
+    },
     updateContentAsset:(state,action:PayloadAction<{id:string;content:string;language?:string}>)=>{
       const asset=state.contentAssets.find(a=>a.id===action.payload.id);if(!asset)return;
-      const body={content:action.payload.content,...(asset.kind==="code"?{language:action.payload.language??asset.language}: {})};
+      const body={...assetBody(asset),content:action.payload.content,...(asset.kind==="code"?{language:action.payload.language??asset.language}: {})};
       if(asset.content===body.content&&asset.language===body.language)return;
       let history=state.contentHistory.find(h=>h.id===asset.id);
       if(!history){history={id:asset.id,past:[],future:[],lastEdit:0};state.contentHistory.push(history);}
-      if(history.future.length||Date.now()-history.lastEdit>=750)history.past.push(assetBody(asset));
+      if(asset.kind==="drawing"||history.future.length||Date.now()-history.lastEdit>=750)history.past.push(assetBody(asset));
       history.past=history.past.slice(-100);history.future=[];history.lastEdit=Date.now();
-      Object.assign(asset,body);state.present.timestamp=Date.now();
+      Object.assign(asset,withContentBody(asset,body));state.present.timestamp=Date.now();
     },
     undoContentAsset: (state,action:PayloadAction<string>)=>{
       const asset=state.contentAssets.find(a=>a.id===action.payload),history=state.contentHistory.find(h=>h.id===action.payload);
       const body=history?.past.pop();if(!asset||!history||!body)return;
-      history.future.push(assetBody(asset));history.lastEdit=0;Object.assign(asset,body);
+      history.future.push(assetBody(asset));history.lastEdit=0;Object.assign(asset,withContentBody(asset,body));
     },
     redoContentAsset: (state,action:PayloadAction<string>)=>{
       const asset=state.contentAssets.find(a=>a.id===action.payload),history=state.contentHistory.find(h=>h.id===action.payload);
       const body=history?.future.pop();if(!asset||!history||!body)return;
-      history.past.push(assetBody(asset));history.lastEdit=0;Object.assign(asset,body);
+      history.past.push(assetBody(asset));history.lastEdit=0;Object.assign(asset,withContentBody(asset,body));
     },
     // Node Reducers
     // ===============================================
@@ -1267,7 +1281,7 @@ const chartSlice = createSlice({
 });
 
 export const {
-  addContentAsset, renameContentAsset, updateContentAsset, undoContentAsset, redoContentAsset,
+  addContentAsset, renameContentAsset, updateDrawingAssetBackground, updateContentAsset, undoContentAsset, redoContentAsset,
   onNodesChange,
   onSelectNode,
   selectNodeIds,
@@ -1360,13 +1374,14 @@ const reducer: typeof chartSlice.reducer = (state, action) => {
     let contentHistory=next.contentHistory;
     for(const edit of synced.edits){
       const old=contentHistory.find(h=>h.id===edit.after.id),now=Date.now();
-      const coalesce=old&&old.future.length===0&&now-old.lastEdit<750;
+      const coalesce=edit.after.kind!=="drawing"&&old&&old.future.length===0&&now-old.lastEdit<750;
       const past=coalesce?old.past:[...(old?.past??[]),assetBody(edit.before)].slice(-100);
       const item={id:edit.after.id,past,future:[],lastEdit:now};
       contentHistory=[...contentHistory.filter(h=>h.id!==item.id),item];
     }
     if(state&&synced.edits.length&&next.history!==state.history){
       const layout=(node:ChartNode)=>{const data={...node.data};delete data.content;delete data.code;
+        if(data.contentAssetId&&node.type==="drawing"){const drawing:Record<string,unknown>={...(data.drawing as Record<string,unknown>),base64:null};delete drawing.backgroundColor;delete drawing.displayBackgroundColor;data.drawing=drawing;}
         if(data.contentAssetId&&(node.type==="image"||node.type==="video")){const media={...(data[node.type] as Record<string,unknown>)};delete media.src;data[node.type]=media;}
         return {...node,data};};
       if(isEqual(state.present.nodes.map(layout),next.present.nodes.map(layout)))next={...next,history:state.history,future:state.future};

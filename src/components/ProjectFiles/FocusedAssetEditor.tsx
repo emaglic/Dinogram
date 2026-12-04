@@ -8,6 +8,7 @@ import { selectContentAssets, selectContentHistory, renameContentAsset, updateCo
 import { RichTextEditor } from "@/components/Nodes/RichText";
 import { CodeEditor } from "@/components/Nodes/Code";
 import richTextFactory from "@/base/nodes/richText";
+import { DrawingEditor } from "@/components/Nodes/Drawing";
 import codeFactory from "@/base/nodes/code";
 import codeSchema from "@/form/schemas/code.schema";
 import type { AssetEditorOrigin } from "@/storage/runtimeContext";
@@ -30,7 +31,7 @@ export default function FocusedAssetEditor({assetId, origin, onBack}: {
   const [selection,setSelection] = useState<{key:string;view?:FocusedEditorView}>({key:`content:${assetId}`});
   const entry=entries.find(entry=>assetEntryKey(entry)===selection.key);
   const asset=entry?.asset;
-  const documentAsset=entry?.source==='content'&&(entry.asset.kind==='richText'||entry.asset.kind==='code')?entry.asset:undefined;
+  const documentAsset=entry?.source==='content'&&(entry.asset.kind==='richText'||entry.asset.kind==='code'||entry.asset.kind==='drawing')?entry.asset:undefined;
   const history = useSelector(selectContentHistory).find(history => entry?.source==='content'&&history.id===entry.asset.id);
   const views=useRef(new Map<string,FocusedEditorView>());
   const richCapture=useRef<(()=>RichEditorView)|null>(null),codeCapture=useRef<(()=>CodeEditorView|null)|null>(null);
@@ -111,7 +112,7 @@ export default function FocusedAssetEditor({assetId, origin, onBack}: {
       </TextField>
     </Stack>}
     <Box component="main" data-dinogram-keyboard-scope={asset.kind} sx={{flex:"1 1 0",minHeight:0,overflow:"hidden"}}>
-      {asset.kind === "richText" ? <RichTextEditor key={selection.key} focused selected={false} id={`asset-${asset.id}`} data={richData} initialView={selection.view?.rich} onViewReady={onRichReady} /> : asset.kind==='code'?<CodeEditor key={selection.key} focused id={`asset-${asset.id}`} data={codeData} initialView={selection.view?.code} onViewReady={onCodeReady} />:<FocusedAssetPreview key={selection.key} entry={entry}/>}
+      {asset.kind === "richText" ? <RichTextEditor key={selection.key} focused selected={false} id={`asset-${asset.id}`} data={richData} initialView={selection.view?.rich} onViewReady={onRichReady} /> : asset.kind==='code'?<CodeEditor key={selection.key} focused id={`asset-${asset.id}`} data={codeData} initialView={selection.view?.code} onViewReady={onCodeReady} />:asset.kind==='drawing'?<DrawingEditor key={selection.key} assetId={asset.id} image={documentAsset?.content||null} selected focused/>:<FocusedAssetPreview key={selection.key} entry={entry}/>}
     </Box>
       </Box>
     </Box>

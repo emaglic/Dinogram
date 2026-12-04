@@ -36,7 +36,7 @@ export default function ProjectFilesProvider({ children, initialPicker = false }
   const openAssetEditor = (id:string, origin:AssetEditorOrigin = "canvas", nodeId?:string) => {
     flushPendingEdits();
     const asset = store.getState().chart.contentAssets.find(asset => asset.id === id);
-    if (!asset || !["richText", "code"].includes(asset.kind)) return;
+    if (!asset || !["richText", "code", "drawing"].includes(asset.kind)) return;
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     returnFocus.current?.blur();
     setAssetsOpen(false);

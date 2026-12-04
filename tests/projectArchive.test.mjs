@@ -80,3 +80,27 @@ test('packed linked media uses its canonical URL instead of a dormant local fall
   const restored=await importProjectFile(await exportProjectFile(before,[]));
   assert.equal(restored.document.chart.nodes.find(n=>n.type==='image').data.image.src,'https://example.com/photo.png');
 });
+
+test('unplaced drawing assets and shared raster placements survive packing and portable export',async()=>{
+  const {reconcileContent,packContentChart}=await import('../src/storage/contentLibrary.ts');
+  const doc=document(),sync=reconcileContent(doc.chart.nodes,[]);doc.chart.nodes=sync.nodes;doc.chart.contentAssets=sync.assets;
+  const drawing=sync.assets.find(a=>a.kind==='drawing');assert.ok(drawing);assert.equal(drawing.defaults.data.drawing.base64,null);
+  doc.chart.contentAssets.push({...drawing,id:'unplaced-drawing',name:'Blank drawing',content:''});
+  assert.equal(packContentChart(doc.chart).nodes.find(n=>n.type==='drawing').data.drawing.base64,null);
+  const restored=await importProjectFile(await exportProjectFile(doc,assets()));
+  assert.equal(restored.document.chart.nodes.find(n=>n.type==='drawing').data.drawing.base64,drawing.content);
+  assert.equal(restored.document.chart.contentAssets.find(a=>a.id==='unplaced-drawing').content,'');
+  const bad=structuredClone(doc);bad.chart.contentAssets.find(a=>a.kind==='drawing').content='blob:temporary';assert.throws(()=>validateDocument(bad),/drawing/);
+});
+
+test('shared drawing background survives export and hydrates stale placement appearance',async()=>{
+  const {reconcileContent}=await import('../src/storage/contentLibrary.ts');const doc=document(),sync=reconcileContent(doc.chart.nodes,[]);
+  doc.chart.nodes=sync.nodes;doc.chart.contentAssets=sync.assets;const drawing=doc.chart.contentAssets.find(a=>a.kind==='drawing');
+  drawing.defaults.data.drawing={...drawing.defaults.data.drawing,backgroundColor:'#235780',displayBackgroundColor:false};
+  const node=doc.chart.nodes.find(n=>n.type==='drawing');node.data.drawing={...node.data.drawing,backgroundColor:'#ffffff',displayBackgroundColor:true};
+  const restored=await importProjectFile(await exportProjectFile(doc,assets()));
+  assert.equal(restored.document.chart.contentAssets.find(a=>a.kind==='drawing').defaults.data.drawing.backgroundColor,'#235780');
+  assert.equal(restored.document.chart.contentAssets.find(a=>a.kind==='drawing').defaults.data.drawing.displayBackgroundColor,false);
+  assert.equal(restored.document.chart.nodes.find(n=>n.type==='drawing').data.drawing.backgroundColor,'#235780');
+  assert.equal(restored.document.chart.nodes.find(n=>n.type==='drawing').data.drawing.displayBackgroundColor,false);
+});

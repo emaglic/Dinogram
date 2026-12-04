@@ -33,8 +33,8 @@ export default function AssetsSidebar({side = "left"}: {side?: "left" | "right"}
   });
   const edit=(entry:AssetEntry) => { if(entry.source === "content")files.openAssetEditor(entry.asset.id,`sidebar-${side}`); };
   const place=(entry:AssetEntry) => { if(entry.source === "content")actions.placeContent(entry.asset.id);else actions.placeFile(entry.asset); };
-  const canEdit=(entry:AssetEntry) => entry.source === "content" && (entry.asset.kind === "richText" || entry.asset.kind === "code");
-  const create=(kind:"richText"|"code") => { setNewAnchor(null);setQuery("");setFilter("all");resetScroll();const id=actions.newDocument(kind,`sidebar-${side}`);if(id)reveal(`content:${id}`); };
+  const canEdit=(entry:AssetEntry) => entry.source === "content" && (entry.asset.kind === "richText" || entry.asset.kind === "code" || entry.asset.kind === "drawing");
+  const create=(kind:"richText"|"code"|"drawing") => { setNewAnchor(null);setQuery("");setFilter("all");resetScroll();const id=actions.newDocument(kind,`sidebar-${side}`);if(id)reveal(`content:${id}`); };
   return <Box data-assets-sidebar data-dinogram-keyboard-scope="assets"
     onFocusCapture={() => dispatch(setActiveKeyboardScope("form"))}
     onBlurCapture={event => {
@@ -88,7 +88,7 @@ export default function AssetsSidebar({side = "left"}: {side?: "left" | "right"}
       </Box>)}
     </Box>
     <Menu slotProps={{list:{"aria-label":"New asset"}}} open={!!newAnchor} anchorEl={newAnchor} onClose={() => setNewAnchor(null)}>
-      <MenuItem onClick={() => create("richText")}>Rich text document</MenuItem><MenuItem onClick={() => create("code")}>Code</MenuItem>
+      <MenuItem onClick={() => create("richText")}>Rich text document</MenuItem><MenuItem onClick={() => create("code")}>Code</MenuItem><MenuItem onClick={() => create("drawing")}>Drawing</MenuItem>
     </Menu>
     <Menu slotProps={{list:{"aria-label":"Asset actions"}}} open={!!menu} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
       {menu && canEdit(menu.entry) && <MenuItem onClick={() => {const entry=menu.entry;setMenu(null);edit(entry);}}>Edit</MenuItem>}

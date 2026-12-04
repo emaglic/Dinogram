@@ -7,7 +7,7 @@ export const ASSET_DRAG_TYPE = "application/x-dinogram-asset";
 export const assetEntryKey = (entry:AssetEntry) => `${entry.source}:${entry.asset.id}`;
 export const canPlaceAsset = (entry:AssetEntry) => entry.source === "content" || entry.asset.kind !== "attachment";
 export const assetEntryType = (entry:AssetEntry) => entry.source === "content"
-  ? ({richText:"Rich text",code:"Code",image:"Image link",video:"Video link"})[entry.asset.kind]
+  ? ({richText:"Rich text",code:"Code",drawing:"Drawing",image:"Image link",video:"Video link"})[entry.asset.kind]
   : ({image:"Image",video:"Video",attachment:"File"})[entry.asset.kind];
 
 export function assetEntries(content:ContentAsset[], files:AssetInfo[]):AssetEntry[] {
@@ -18,7 +18,7 @@ export function filterAssets(entries:AssetEntry[], query:string, filter:AssetFil
   const search=query.trim().toLowerCase();
   return entries.filter(entry => {
     const kind=entry.asset.kind;
-    const matches=filter === "all" || (filter === "documents" ? kind === "richText" || kind === "code" : filter === "media" ? kind === "image" || kind === "video" : kind === "attachment");
+    const matches=filter === "all" || (filter === "documents" ? kind === "richText" || kind === "code" || kind === "drawing" : filter === "media" ? kind === "image" || kind === "video" : kind === "attachment");
     return matches && (!search || `${entry.asset.name} ${assetEntryType(entry)}`.toLowerCase().includes(search));
   });
 }

@@ -466,3 +466,48 @@ test('an individually locked element cannot be selected or moved while its peer 
   state=reduce(state,actions.onNodesChange([[{type:'position',id:'a',position:{x:800,y:900}}],null]));
   assert.deepEqual(state.present.nodes.find(n=>n.id==='a'),before);
 });
+
+test('drawing assets share flattened pixels while preserving placement layout and per-gesture undo',()=>{
+  let state=fresh();const node=state.present.nodes.find(n=>n.type==='drawing');assert.ok(node);
+  const id=node.data.contentAssetId,asset=state.contentAssets.find(a=>a.id===id);assert.equal(asset.kind,'drawing');
+  const initial=asset.content,layout=structuredClone(node.position),historyCount=state.history.length;
+  state=reduce(state,actions.updateContentAsset({id,content:'data:image/png;base64,first'}));
+  state=reduce(state,actions.updateContentAsset({id,content:'data:image/png;base64,second'}));
+  assert.equal(state.contentHistory.find(h=>h.id===id).past.length,2,'rapid completed actions must not coalesce');
+  assert.equal(state.present.nodes.find(n=>n.id===node.id).data.drawing.base64,'data:image/png;base64,second');
+  assert.deepEqual(state.present.nodes.find(n=>n.id===node.id).position,layout);assert.equal(state.history.length,historyCount);
+  state=reduce(state,actions.undoContentAsset(id));assert.equal(state.contentAssets.find(a=>a.id===id).content,'data:image/png;base64,first');
+  state=reduce(state,actions.undoContentAsset(id));assert.equal(state.contentAssets.find(a=>a.id===id).content,initial);
+  state=reduce(state,actions.redoContentAsset(id));assert.equal(state.present.nodes.find(n=>n.id===node.id).data.drawing.base64,'data:image/png;base64,first');
+  const count=state.history.length;
+  state=reduce(state,actions.updateNodeData({id:node.id,data:{drawing:{...node.data.drawing,base64:'data:image/png;base64,canvas'}}}));
+  assert.equal(state.contentAssets.find(a=>a.id===id).content,'data:image/png;base64,canvas');assert.equal(state.history.length,count,'pixel edits must not create competing layout undo');
+});
+
+test('drawing background changes synchronize all placements and have shared undo without touching pixels or layout',()=>{
+  let state=fresh();const node=state.present.nodes.find(n=>n.type==='drawing'),id=node.data.contentAssetId;
+  state=reduce(state,actions.createNode({...structuredClone(node),id:'shared-drawing-background',position:{x:1200,y:900}}));
+  const before=state.contentAssets.find(a=>a.id===id),layoutHistory=state.history.length;
+  const layout=state.present.nodes.filter(n=>n.data.contentAssetId===id).map(n=>({id:n.id,position:n.position,width:n.width,height:n.height,rotation:n.data.rotation}));
+  state=reduce(state,actions.updateDrawingAssetBackground({id,backgroundColor:'#235780'}));
+  state=reduce(state,actions.updateDrawingAssetBackground({id,displayBackgroundColor:false}));
+  for(const n of state.present.nodes.filter(n=>n.data.contentAssetId===id)){assert.equal(n.data.drawing.backgroundColor,'#235780');assert.equal(n.data.drawing.displayBackgroundColor,false);}
+  assert.equal(state.contentAssets.find(a=>a.id===id).content,before.content);assert.equal(state.history.length,layoutHistory);
+  state=reduce(state,actions.updateNodeData({id:node.id,data:{drawing:{...state.present.nodes.find(n=>n.id===node.id).data.drawing,backgroundColor:'#ff9900',displayBackgroundColor:true}}}));
+  assert.equal(state.contentAssets.find(a=>a.id===id).defaults.data.drawing.backgroundColor,'#ff9900');
+  for(const n of state.present.nodes.filter(n=>n.data.contentAssetId===id)){assert.equal(n.data.drawing.backgroundColor,'#ff9900');assert.equal(n.data.drawing.displayBackgroundColor,true);}
+  assert.equal(state.history.length,layoutHistory,'shared appearance must not create competing layout undo');
+  state=reduce(state,actions.undoContentAsset(id));
+  for(const n of state.present.nodes.filter(n=>n.data.contentAssetId===id)){assert.equal(n.data.drawing.backgroundColor,'#235780');assert.equal(n.data.drawing.displayBackgroundColor,false);}
+  state=reduce(state,actions.redoContentAsset(id));assert.equal(state.contentAssets.find(a=>a.id===id).defaults.data.drawing.backgroundColor,'#ff9900');
+  assert.deepEqual(state.present.nodes.filter(n=>n.data.contentAssetId===id).map(n=>({id:n.id,position:n.position,width:n.width,height:n.height,rotation:n.data.rotation})),layout);
+  assert.equal(state.contentAssets.find(a=>a.id===id).content,before.content);
+  assert.equal(state.contentAssets.find(a=>a.id===id).drawingBackground,undefined,'background snapshots must not duplicate stored asset settings');
+  state=reduce(state,actions.updateContentAsset({id,content:'data:image/png;base64,painted'}));
+  state=reduce(state,actions.undoContentAsset(id));
+  assert.equal(state.contentAssets.find(a=>a.id===id).content,before.content);
+  assert.equal(state.contentAssets.find(a=>a.id===id).defaults.data.drawing.backgroundColor,'#ff9900','undoing paint must preserve the latest background');
+  const unchanged=state;state=reduce(state,actions.updateDrawingAssetBackground({id,backgroundColor:'invalid'}));assert.equal(state,unchanged);
+  const code=state.contentAssets.find(a=>a.kind==='code');const codeBefore=structuredClone(code);
+  state=reduce(state,actions.updateDrawingAssetBackground({id:code.id,backgroundColor:'#ff0000'}));assert.deepEqual(state.contentAssets.find(a=>a.id===code.id),codeBefore);
+});

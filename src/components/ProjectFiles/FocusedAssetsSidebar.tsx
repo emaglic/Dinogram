@@ -24,7 +24,7 @@ export default function FocusedAssetsSidebar({id,open,narrow,activeKey,busy,onCh
         <Typography variant="subtitle1" fontWeight={600}>Assets</Typography>
         <TextField size="small" label="Search assets" value={query} onChange={e=>setQuery(e.target.value)} />
         <TextField select size="small" label="Type" value={filter} onChange={e=>setFilter(e.target.value)}>
-          <MenuItem value="all">All assets</MenuItem><MenuItem value="richText">Rich text</MenuItem><MenuItem value="code">Code</MenuItem>
+          <MenuItem value="all">All assets</MenuItem><MenuItem value="richText">Rich text</MenuItem><MenuItem value="code">Code</MenuItem><MenuItem value="drawing">Drawings</MenuItem>
           <MenuItem value="image">Images</MenuItem><MenuItem value="video">Videos</MenuItem><MenuItem value="attachment">Other files</MenuItem>
         </TextField>
         <Typography variant="caption" color="text.secondary">{results.length} {results.length===1?'asset':'assets'}</Typography>

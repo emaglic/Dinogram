@@ -58,12 +58,15 @@ const BaseNode = ({ id, children, minWidth = 100, minHeight = 100, selected, lab
       <Box data-id="rotated-node-content" sx={{ ...styles.container(selected, data.visible), outline:selected?`1px solid ${theme.palette.primary.main}`:null, position:"absolute",width:width/scale.x,height:height/scale.y,transformOrigin:"0 0",transform: `matrix(${matrix.join(",")}) scale(${scale.x},${scale.y})` }}
         className={`${data.locked ? "nodrag" : ""} ${classes.rotatableNode}`}>
         {data.baseNodeComponent?.showHeader || type === "richText" || type === "code" || type === "web" || type === "video" || type === "drawing" ? <Box className={type === "richText" || type === "code" || type === "web" || type === "video" || type === "drawing" ? "editor-drag-handle" : undefined}
+          inert={type === "drawing" && !selected} aria-hidden={type === "drawing" && !selected ? true : undefined}
           tabIndex={type === "richText" || type === "code" || type === "web" || type === "video" || type === "drawing" ? 0 : undefined} aria-label={`Move ${label}`} title={`Drag to move ${label}`}
           onPointerDownCapture={() => {
             if (type !== "richText" && type !== "code" && type !== "web" && type !== "video" && type !== "drawing") return;
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
             dispatch(setActiveKeyboardScope(null));
-          }} sx={!data.baseNodeComponent?.showHeader ? { height: 16, overflow: "hidden", cursor: "grab", flexShrink: 0, "& > div": { minHeight: 16, height: 16 }, "& svg": { fontSize: 16 } } : { cursor: "grab" }}>
+          }} sx={[!data.baseNodeComponent?.showHeader ? { height: 16, overflow: "hidden", cursor: "grab", flexShrink: 0, "& > div": { minHeight: 16, height: 16 }, "& svg": { fontSize: 16 } } : { cursor: "grab" },
+            // Keep the artwork's layout stable when selection reveals the drag grip.
+            type === "drawing" && !selected ? { visibility: "hidden" } : {}]}>
           <NodeHeader label={data.baseNodeComponent?.showHeader ? label : ""} />
         </Box> : null}
         <Box sx={{ overflow: "hidden", display: "flex", width: "100%", height: "100%", minHeight: 0, flex: "1 1 0" }}>{children}</Box>

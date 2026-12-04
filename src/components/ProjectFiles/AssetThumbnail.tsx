@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import Article from "@mui/icons-material/Article";
+import Brush from "@mui/icons-material/Brush";
 import Code from "@mui/icons-material/Code";
 import Image from "@mui/icons-material/Image";
 import Movie from "@mui/icons-material/Movie";
@@ -10,7 +11,7 @@ import type { AssetInfo } from "@/storage/types";
 import type { ContentKind } from "@/storage/contentLibrary";
 import useAssetSource from "@/hooks/useAssetSource";
 
-const icons = {richText:Article, code:Code, image:Image, video:Movie, attachment:InsertDriveFile};
+const icons = {richText:Article, code:Code, drawing:Brush, image:Image, video:Movie, attachment:InsertDriveFile};
 const tile = {width:40, height:40, flexShrink:0, display:"grid", placeItems:"center", position:"relative", overflow:"hidden",
   border:1, borderColor:"divider", borderRadius:1, bgcolor:"action.hover", color:"text.secondary"} as const;
 

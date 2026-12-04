@@ -7,6 +7,7 @@ import { setEnteredGroup } from "@/state/Settings/settingsSlice";
 import { flushPendingEdits } from "@/storage/pendingEdits";
 import { hydrateContent } from "@/storage/contentLibrary";
 import richTextFactory from "@/base/nodes/richText";
+import drawingFactory from "@/base/nodes/drawing";
 import codeFactory from "@/base/nodes/code";
 import imageFactory from "@/base/nodes/image";
 import videoFactory from "@/base/nodes/video";
@@ -19,7 +20,7 @@ export default function useContentPlacement() {
     flushPendingEdits();
     const asset = selectContentAssets(store.getState()).find(asset => asset.id === id);
     if (!asset) return;
-    const factories = {richText:richTextFactory, code:codeFactory, image:imageFactory, video:videoFactory};
+    const factories = {richText:richTextFactory, code:codeFactory, drawing:drawingFactory, image:imageFactory, video:videoFactory};
     const base = factories[asset.kind](selectNodes(store.getState()));
     const node = hydrateContent({...base, type:asset.kind, width:asset.defaults.width, height:asset.defaults.height,
       data:{...base.data, ...asset.defaults.data, type:"node", label:asset.name, locked:false, visible:true, rotation:0}} as ChartNode, asset);

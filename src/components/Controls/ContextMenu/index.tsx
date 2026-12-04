@@ -107,7 +107,7 @@ const ContextMenu = ({ position, handleClose, payload }: {
       }
     >
       <MenuList>
-        {mediaTarget?.data.contentAssetId && ["richText", "code"].includes(mediaTarget.type) && <MenuItem disabled={!files.active || !!files.busy || mediaTarget.data.locked || !mediaTarget.data.visible}
+        {mediaTarget?.data.contentAssetId && ["richText", "code", "drawing"].includes(mediaTarget.type) && <MenuItem disabled={!files.active || !!files.busy || mediaTarget.data.locked || !mediaTarget.data.visible}
           onClick={() => { handleClose(); files.openAssetEditor(mediaTarget.data.contentAssetId!, "canvas", mediaTarget.id); }}>
           <ListItemIcon><OpenInFull fontSize="small" /></ListItemIcon><ListItemText>Open in editor</ListItemText>
         </MenuItem>}

@@ -27,14 +27,14 @@ export function validateDocument(value: unknown): asserts value is ProjectDocume
   if(chart.contentAssets!==undefined){
     requireValue(Array.isArray(chart.contentAssets)&&chart.contentAssets.length<=MAX_ASSETS,"Invalid content library.");
     for(const asset of chart.contentAssets){
-      requireValue(object(asset)&&text(asset.id)&&idPattern.test(asset.id)&&!contentIds.has(asset.id)&&text(asset.name)&&["richText","code","image","video"].includes(String(asset.kind))&&text(asset.content),"Invalid content asset.");
+      requireValue(object(asset)&&text(asset.id)&&idPattern.test(asset.id)&&!contentIds.has(asset.id)&&text(asset.name)&&["richText","code","drawing","image","video"].includes(String(asset.kind))&&text(asset.content),"Invalid content asset.");
       contentIds.add(asset.id);
       requireValue(object(asset.defaults)&&finite(asset.defaults.width)&&asset.defaults.width>0&&finite(asset.defaults.height)&&asset.defaults.height>0&&object(asset.defaults.data),"Invalid asset placement defaults.");
       if(asset.kind==="code")requireValue(text(asset.language),"Invalid code asset language.");
       if(asset.kind==="richText")richTextAssetIds(asset.content);
       if(asset.kind==="image"||asset.kind==="video")requireValue(!asset.content.startsWith("blob:"),"Temporary media links cannot be saved.");
       const appearance={stroke:{color:"#000",width:0,opacity:100},...asset.defaults.data,type:"node",label:asset.name,iconKey:asset.defaults.data.iconKey??asset.kind,zIndex:0,visible:true,locked:false,rotation:0,
-        ...(asset.kind==="richText"?{content:asset.content}:asset.kind==="code"?{code:{value:asset.content,language:asset.language}}:asset.kind==="image"?{image:{src:asset.content,size:"contain"}}:{video:{src:asset.content}})};
+        ...(asset.kind==="drawing"?{drawing:{...(asset.defaults.data.drawing as object),base64:asset.content||null}}:asset.kind==="richText"?{content:asset.content}:asset.kind==="code"?{code:{value:asset.content,language:asset.language}}:asset.kind==="image"?{image:{src:asset.content,size:"contain"}}:{video:{src:asset.content}})};
       validateDocument({project,chart:{nodes:[{id:asset.id,type:asset.kind,selected:false,position:{x:0,y:0},width:asset.defaults.width,height:asset.defaults.height,data:appearance}],edges:[],timestamp:0}});
     }
   }

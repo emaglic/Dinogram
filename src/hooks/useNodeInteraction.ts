@@ -4,6 +4,7 @@ import { selectNodes, undo, redo } from '@/state/Chart/chartSlice';
 import { selectEnteredGroup, selectIsDragging, selectToolMode, setActiveKeyboardScope } from '@/state/Settings/settingsSlice';
 import type { RootState } from '@/state/store';
 import { isNodeLocked } from '@/utils/groupScope';
+import { focusedEditorHistory } from '@/utils/editorHistory';
 import { flushPendingEdits } from '@/storage/pendingEdits';
 
 /** Canvas selection and inner-content interaction have separate lifetimes. */
@@ -26,12 +27,17 @@ export default function useNodeInteraction(id: string, selected: boolean, scope:
   useEffect(() => {
     if (!interactive) return;
     dispatch(setActiveKeyboardScope(scope));
-    const outside = (event:PointerEvent) => { if (event.target instanceof Node && !container.current?.contains(event.target)) stop(); };
+    const outside = (event:PointerEvent) => { if(scope==='drawing'&&event.target instanceof Element&&event.target.closest('.drawing-image-menu'))return; if (event.target instanceof Node && !container.current?.contains(event.target)) stop(); };
     const escape = (event:KeyboardEvent) => {
+      if(document.querySelector("[data-focused-asset-editor]"))return;
+      if(scope==='drawing'&&event.target instanceof Element&&event.target.closest('.drawing-image-menu'))return;
+      if(scope==='drawing'&&event.key==='Escape'&&event.target instanceof Element&&event.target.closest('[data-pixel-selection=true]'))return;
       if (scope === 'drawing' && (event.ctrlKey || event.metaKey) && !event.altKey && ['z','y'].includes(event.key.toLowerCase()) &&
         !(event.target instanceof Element && event.target.closest('input,textarea,select'))) {
-        event.preventDefault(); event.stopImmediatePropagation(); flushPendingEdits();
-        dispatch(event.key.toLowerCase() === 'y' || event.shiftKey ? redo() : undo()); return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        const history=focusedEditorHistory(event.target instanceof Element?event.target:null),redoKey=event.key.toLowerCase()==='y'||event.shiftKey;
+        if(history){if(redoKey)history.redo();else history.undo();}
+        else {flushPendingEdits();dispatch(redoKey?redo():undo());}return;
       }
       if (event.key !== 'Escape') return;
       event.preventDefault(); event.stopImmediatePropagation(); stop(true);
